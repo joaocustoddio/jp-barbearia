@@ -147,6 +147,7 @@ function cartaoChamado(l, r) {
   return `
     <div class="pf-card pf-chamado">
       <div class="pf-card-info"><b>${escapeHTML(l.nome)}</b><span>${escapeHTML(l.servico || "")} · chamado</span>
+        ${l.confirmou_em ? `<span class="pf-tolerancia">✓ Está indo</span>` : ""}
         ${resta > 0
           ? `<span class="pf-tolerancia">Tolerância: ${resta} min</span>`
           : `<span class="pf-atrasado">Passou da tolerância</span>`}

@@ -256,6 +256,36 @@ test('fila: chamado mostra "É sua vez!"', async t => {
   await page.getByText('Você tem até 10:10 para chegar').waitFor();
 });
 
+const chamado = () => situacao({status:'chamado', posicao:1, a_frente:0, chamado_em:'2099-01-01T10:00:00-03:00'});
+
+test('fila: chamado pode desistir, com confirmação', async t => {
+  const {page, requisicoes} = await pagina(t, 'fila.html', {
+    'GET /api/fila/tok': chamado(), 'POST /api/fila/tok/sair': {mensagem:'ok'},
+  }, comToken());
+  await page.getByRole('button', {name:'Desistir'}).dblclick();
+  await new Promise(r => setTimeout(r, 700));
+  assert.equal(requisicoes.filter(r => r.method === 'POST').length, 0, 'toque duplo não desiste');
+  await page.getByRole('button', {name:'Sim, desistir'}).click();
+  await page.getByText('Você saiu da fila').waitFor();
+  assert.equal(requisicoes.filter(r => r.url.pathname === '/api/fila/tok/sair').length, 1);
+});
+
+test('fila: Estou indo avisa o barbeiro e ainda deixa desistir', async t => {
+  const {page, requisicoes} = await pagina(t, 'fila.html', {
+    'GET /api/fila/tok': chamado(), 'POST /api/fila/tok/indo': {mensagem:'ok'},
+  }, comToken());
+  await page.getByRole('button', {name:'Estou indo'}).click();
+  await page.getByText('Te esperamos!').waitFor();
+  await page.getByRole('button', {name:'Desistir'}).waitFor();
+  assert.equal(requisicoes.filter(r => r.url.pathname === '/api/fila/tok/indo').length, 1);
+});
+
+test('fila: sem o botão Ativar aviso sonoro', async t => {
+  const {page} = await pagina(t, 'fila.html', {'GET /api/fila/tok': situacao()}, comToken());
+  await page.getByText('4º').waitFor();
+  assert.equal(await page.getByRole('button', {name:'Ativar aviso sonoro'}).count(), 0);
+});
+
 test('fila: sair pede confirmação na página', async t => {
   const {page, requisicoes} = await pagina(t, 'fila.html', {
     'GET /api/fila/tok': situacao(), 'POST /api/fila/tok/sair': {mensagem:'ok'},
@@ -372,6 +402,15 @@ test('painel fila: chamar próximo abre o WhatsApp', async t => {
   assert.equal(await link.getAttribute('href'), wa);
   const post = requisicoes.find(r => r.url.pathname === '/api/admin/fila/chamar-proximo');
   assert.deepEqual(post.body, {barbeiro_id:2});
+});
+
+test('painel fila: mostra quem avisou que está indo', async t => {
+  const {page} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': listagem([lugarFila({status: 'chamado', atendido_por: 2, chamado_em: agoraISO(2),
+      confirmou_em: agoraISO(1)})]),
+  }, comoAdmin('barbeiro'));
+  await page.evaluate(() => renderFila());
+  await page.locator('.pf-chamado').getByText('Está indo').waitFor();
 });
 
 test('painel fila: começar e concluir', async t => {

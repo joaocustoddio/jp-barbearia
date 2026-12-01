@@ -305,12 +305,39 @@ function mostrarSituacao(token, s) {
         <div class="fila-chamado" role="alert">
           <h2>É sua vez!</h2>
           <p>Você tem até ${horaLimite(s.chamado_em, s.tolerancia_min)} para chegar.<br>${esc(s.barbeiro)} · ${esc(s.servico)}</p>
-          <button class="fila-btn" id="fila-indo">Estou indo</button>
+          <div class="fila-acoes">
+            <button class="fila-btn" id="fila-indo">Estou indo</button>
+            <button class="fila-btn secundario" id="fila-desistir">Desistir</button>
+          </div>
         </div>`;
+      // "Estou indo": para o som e avisa o barbeiro no painel. Dá pra desistir depois.
       document.getElementById("fila-indo").addEventListener("click", () => {
         parouSom = true;
         pararBipe();
-        document.getElementById("fila-indo").textContent = "Te esperamos!";
+        API.fila.indo(token).catch(() => { /* sem aviso no painel; o cliente segue indo */ });
+        document.getElementById("fila-indo").outerHTML = `<p style="margin:0;font-weight:700">Te esperamos!</p>`;
+      });
+      // Desistir libera a vez na hora (o barbeiro chama o próximo sem esperar a tolerância).
+      const desistir = document.getElementById("fila-desistir");
+      desistir.addEventListener("click", async () => {
+        if (desistir.dataset.confirmar !== "1") {
+          desistir.dataset.confirmar = "1";
+          desistir.dataset.armadoEm = String(Date.now());
+          desistir.textContent = "Sim, desistir";
+          return;
+        }
+        if (Date.now() - Number(desistir.dataset.armadoEm) < ESPERA_CONFIRMAR_MS) return;  // toque duplo
+        desistir.disabled = true;
+        try {
+          await API.fila.sair(token);
+          pararBipe();
+          pararConsulta();
+          esquecerToken();
+          mostrarFim("Você saiu da fila", "Se mudar de ideia, é só entrar de novo.");
+        } catch (e) {
+          desistir.disabled = false;
+          desistir.textContent = e.message;
+        }
       });
       vibrar([400, 200, 400]);
       if (!parouSom && !bipe) { tocarBipe(); bipe = setInterval(tocarBipe, 3000); }
@@ -360,7 +387,9 @@ function mostrarSituacao(token, s) {
     <p class="fila-aviso">Deixe esta página aberta para ouvir o aviso quando chegar sua vez.
       Se não estiver aqui quando chamar, passa para o próximo.</p>
     <div class="fila-acoes">
-      ${somLigado ? "" : `<button class="fila-btn secundario" id="fila-som">Ativar aviso sonoro</button>`}
+      ${""/* Botão "Ativar aviso sonoro" tirado em 12/2026 a pedido do João: o som só
+             toca com a página aberta, e quem troca de app não ouve. Pra voltar:
+             ${somLigado ? "" : `<button class="fila-btn secundario" id="fila-som">Ativar aviso sonoro</button>`} */}
       <button class="fila-btn secundario" id="fila-sair">Sair da fila</button>
     </div>`;
 

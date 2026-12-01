@@ -279,6 +279,7 @@
 .fila-chamado h2 { margin: 0 0 8px; font: 800 42px/1.05 var(--fonte-titulo); }
 .fila-chamado p { margin: 0 0 18px; font-weight: 600; }
 .fila-chamado .fila-btn { background: var(--acento-texto); color: var(--acento); }
+.fila-chamado .fila-btn.secundario { background: transparent; color: var(--acento-texto); border: 1px solid var(--acento-texto); }
 
 @media (prefers-reduced-motion: no-preference) {
   .fila-chamado { animation: pulsar 1.2s ease-in-out infinite alternate; }

@@ -19,6 +19,16 @@ function diaMesBR(iso) {
   return `${d}/${m}`;
 }
 
+/** ["2026-12-22","2026-12-23","2026-12-29"] → "22, 23 e 29/12"; virando o mês: "30, 31/12 e 02/01". */
+function datasDeFila(dias) {
+  const partes = dias.map((iso, i) => {
+    const [, m, d] = iso.split("-");
+    const proximo = dias[i + 1];
+    return proximo && proximo.split("-")[1] === m ? d : `${d}/${m}`;
+  });
+  return partes.length > 1 ? `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}` : partes[0];
+}
+
 function alertaJaVisto(chave) {
   try { return localStorage.getItem(chave) === "1"; } catch (_) { return false; }
 }
@@ -51,7 +61,9 @@ async function mostrarAlertaFila(hojeFila) {
       }
     : {
         titulo: "Fim de ano por ordem de chegada",
-        texto: `De ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)} não teremos horário marcado. `
+        texto: ((r.dias_fila && r.dias_fila.length)
+                 ? `Nos dias ${datasDeFila(r.dias_fila)} não teremos horário marcado. `
+                 : `De ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)} não teremos horário marcado. `)
              + "O atendimento será por ordem de chegada: no dia, entre na fila pelo site e acompanhe sua vez pelo celular.",
         acoes: `<button class="botao" type="button" data-fecha>Entendi</button>
                 <a class="botao secundario" href="index.html#como-funciona" data-fecha>Como funciona a fila</a>`,

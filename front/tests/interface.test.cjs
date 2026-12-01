@@ -186,6 +186,22 @@ test('início: títulos simples (Horário e Dúvidas frequentes)', async t => {
   await page.locator('.regra', {hasText: 'Atraso de até 10 min'}).getByText('Atendemos normal').waitFor();
 });
 
+test('datas de fila: dias soltos e virada de mês', async t => {
+  const {page} = await pagina(t, 'tests/fixtures/moldura.html', {'GET /api/fila/hoje': semPeriodo});
+  assert.equal(await page.evaluate(() => datasDeFila(['2099-12-22','2099-12-23','2099-12-24','2099-12-29','2099-12-30'])), '22, 23, 24, 29 e 30/12');
+  assert.equal(await page.evaluate(() => datasDeFila(['2099-12-30','2099-12-31','2100-01-02'])), '30, 31/12 e 02/01');
+  assert.equal(await page.evaluate(() => datasDeFila(['2099-12-22'])), '22/12');
+});
+
+test('alerta e início com os dias de fila soltos', async t => {
+  const hoje = {...comPeriodo(dataISO(20), dataISO(30)), dias_fila: ['2099-12-22','2099-12-23','2099-12-24','2099-12-29','2099-12-30']};
+  const {page} = await pagina(t, 'index.html', apiInicio({'GET /api/fila/hoje': hoje}));
+  await page.getByRole('dialog').getByText('Nos dias 22, 23, 24, 29 e 30/12 não teremos horário marcado', {exact: false}).waitFor();
+  await page.getByRole('button', {name: 'Entendi'}).click();
+  await page.getByText('Fila online: 22, 23, 24, 29 e 30/12').waitFor();
+  await page.locator('#como-funciona').getByText('Nos dias de fila (22, 23, 24, 29 e 30/12)', {exact: false}).waitFor();
+});
+
 test('início: dia normal mostra Hora marcada', async t => {
   const {page} = await pagina(t, 'index.html', apiInicio());
   const hora = page.getByRole('link', {name: /Hora marcada/});
@@ -198,7 +214,7 @@ test('início: dia normal com período cadastrado avisa da fila', async t => {
   const inicio = dataISO(20), fim = dataISO(30);
   const {page} = await pagina(t, 'index.html', apiInicio({'GET /api/fila/hoje': comPeriodo(inicio, fim)}),
     `localStorage.setItem('alerta-fila-${inicio}', '1');`);
-  await page.getByText(`Fila online de ${ddmm(inicio)} a ${ddmm(fim)}`).first().waitFor();
+  await page.getByText(`Fila online: de ${ddmm(inicio)} a ${ddmm(fim)}`).first().waitFor();
   await page.getByRole('link', {name: /Hora marcada/}).waitFor();
 });
 

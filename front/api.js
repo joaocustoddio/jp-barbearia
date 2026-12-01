@@ -169,6 +169,10 @@ const API = (() => {
       sair(token) {
         return request(`/api/fila/${encodeURIComponent(token)}/sair`, { method: "POST" });
       },
+      /** POST /api/fila/<token>/indo — chamado avisa que está a caminho (aparece no painel) */
+      indo(token) {
+        return request(`/api/fila/${encodeURIComponent(token)}/indo`, { method: "POST" });
+      },
       /** POST /api/fila/recuperar { telefone } → { token } do lugar de hoje (404 se não houver) */
       recuperar(telefone) {
         return request("/api/fila/recuperar", { method: "POST", body: JSON.stringify({ telefone }) });

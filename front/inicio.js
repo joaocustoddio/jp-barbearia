@@ -32,6 +32,13 @@ function falhaSecao(el, tentarDeNovo) {
   el.querySelector("button").addEventListener("click", tentarDeNovo);
 }
 
+/** Os dias soltos (ex.: "22, 23, 24, 29 e 30/12"); sem a lista, o período "de 21/12 a 31/12". */
+function textoDiasFila() {
+  const r = filaHojeInicio || {};
+  if (r.dias_fila && r.dias_fila.length) return datasDeFila(r.dias_fila);
+  return `de ${diaMesBR(r.periodo.inicio)} a ${diaMesBR(r.periodo.fim)}`;
+}
+
 function ehDiaDeFila() {
   return !!(filaHojeInicio && filaHojeInicio.dia_de_fila);
 }
@@ -65,13 +72,13 @@ function desenharAcoes() {
     <a class="cartao-acao destaque" href="agendar.html"><b>Hora marcada</b>
       <span>Escolha barbeiro e horário.</span></a>
     ${periodo ? `<a class="cartao-acao" href="fila.html"><b>Fila agora</b>
-      <span>Fila online de ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)}</span></a>` : ""}`;
+      <span>Fila online: ${textoDiasFila()}</span></a>` : ""}`;
   if (!periodo) acoes.className = "";
 
   const fim = document.getElementById("fim-de-ano");
   if (periodo) {
     fim.innerHTML = `<p class="olho">Fim de ano</p>
-      <p style="margin:0">Nos dias ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)} o atendimento é por ordem de chegada.
+      <p style="margin:0">Nos dias ${textoDiasFila()} o atendimento é por ordem de chegada.
       No dia, entre na fila pelo celular e acompanhe sua vez.</p>`;
     fim.hidden = false;
   }
@@ -179,7 +186,7 @@ async function carregarHorario() {
     const periodo = r && r.periodo;
     if (periodo) {
       document.getElementById("como-fila").textContent =
-        `Nos dias de fila (de ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)}), você acompanha sua vez pelo celular.`;
+        `Nos dias de fila (${textoDiasFila()}), você acompanha sua vez pelo celular.`;
     }
     if (ehDiaDeFila()) {
       document.querySelectorAll("#lista-servicos .servico-item").forEach((a) => { a.href = "fila.html"; });
