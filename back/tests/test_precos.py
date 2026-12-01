@@ -13,6 +13,7 @@ def banco(monkeypatch):
       ALTER TABLE servicos ADD COLUMN nome TEXT DEFAULT 'Corte';
       ALTER TABLE servicos ADD COLUMN ativo INTEGER DEFAULT 1;
       ALTER TABLE servicos ADD COLUMN imagem TEXT;
+      ALTER TABLE servicos ADD COLUMN categoria TEXT;
       CREATE TABLE servico_vigencias(id INTEGER PRIMARY KEY, servico_id INTEGER, inicio TEXT,
         valor_centavos INTEGER, duracao_min INTEGER, admin_id INTEGER, UNIQUE(servico_id,inicio));
       UPDATE agendamentos SET data='2026-11-03';

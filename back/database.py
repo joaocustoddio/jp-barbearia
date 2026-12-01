@@ -242,6 +242,9 @@ def init_db():
     # opção: agendamentos.servico_id aponta pra cá, então o corte que já foi
     # feito sumiria do histórico, da contagem e do faturamento.
     cur.execute("ALTER TABLE servicos ADD COLUMN IF NOT EXISTS ativo INTEGER NOT NULL DEFAULT 1")
+    # categoria: filtro do site (Cortes, Barba, Combos, Química, Extras).
+    # Preenchida pelo nome em ajustar_servicos (ver categoria_por_nome).
+    cur.execute("ALTER TABLE servicos ADD COLUMN IF NOT EXISTS categoria TEXT")
 
     # ---------------------------------------------------------
     # BARBEIROS
@@ -790,8 +793,36 @@ def ajustar_servicos():
     for nome in fora_do_cardapio:
         conn.execute("UPDATE servicos SET ativo = 0 WHERE nome = %s", (nome,))
 
+    preencher_categorias(conn)
     conn.commit()
     conn.close()
+
+
+# Filtro do site. Combos = Corte + Barba; os "Corte + química" ficam em
+# Química (decisão do João em 01/12/2026). Serviço sem regra cai em Cortes.
+_CATEGORIAS_POR_NOME = {
+    "Barba": "Barba",
+    "Corte + Barba": "Combos",
+    "Corte + Progressiva": "Química",
+    "Corte + Alisamento": "Química",
+    "Corte + Botox": "Química",
+    "Corte + Hidratação Capilar": "Química",
+    "Corte + Luzes": "Química",
+    "Sobrancelha": "Extras",
+    "Acabamento": "Extras",
+    "Limpeza de pele": "Extras",
+}
+
+
+def categoria_por_nome(nome):
+    return _CATEGORIAS_POR_NOME.get((nome or "").strip(), "Cortes")
+
+
+def preencher_categorias(conn):
+    """Dá categoria a quem ainda não tem. Nunca troca uma que já existe."""
+    for s in conn.execute("SELECT id, nome FROM servicos WHERE categoria IS NULL").fetchall():
+        conn.execute("UPDATE servicos SET categoria = %s WHERE id = %s AND categoria IS NULL",
+                     (categoria_por_nome(s["nome"]), s["id"]))
 
 
 def criar_produtos_padrao():
