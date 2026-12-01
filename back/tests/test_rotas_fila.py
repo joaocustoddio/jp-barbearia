@@ -454,6 +454,14 @@ def test_recuperar_limite_e_por_telefone(cliente, ambiente, monkeypatch, limite_
     assert mesmos[-1] == 429
 
 
+def test_recuperar_tem_teto_geral_contra_varredura(cliente, ambiente, monkeypatch, limite_ligado):
+    """Por telefone, cada número tem 5 tentativas; mas varrer uma lista de números
+    (cada um com um token que permite tirar a pessoa da fila) precisa de um teto."""
+    monkeypatch.setattr(fila_dados, "token_ativo_por_telefone", lambda c, d, t: None)
+    codigos = [recuperar(cliente, f"1198{i:07d}")[0] for i in range(61)]
+    assert codigos[-1] == 429
+
+
 def test_sair_token_inexistente(cliente, ambiente, monkeypatch):
     monkeypatch.setattr(fila_dados, "buscar_por_token", lambda c, t: None)
     assert cliente.post("/api/fila/abc/sair").status_code == 404

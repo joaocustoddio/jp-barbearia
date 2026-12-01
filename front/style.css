@@ -796,15 +796,7 @@ input[type="email"]:focus {
   margin-top: 50px;
 }
 
-/* ---------- Cancelamento pelo cliente (por telefone) ---------- */
-.topbar-links { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-
-.bloco-cancelar { margin-top: 8px; }
-.campo-cancelar { display: flex; gap: 10px; align-items: stretch; }
-.campo-cancelar .campo-input { margin-bottom: 0; flex: 1; }
-.campo-cancelar .btn { white-space: nowrap; }
-.canc-erro { margin-top: 10px; }
-
+/* ---------- Cancelamento pelo cliente (meus.html) ---------- */
 .canc-item {
   display: flex;
   align-items: center;
@@ -838,15 +830,6 @@ input[type="email"]:focus {
 .btn-cancelar-item:hover { background: var(--erro); color: #fff; }
 .btn-cancelar-item:disabled { opacity: 0.5; cursor: not-allowed; }
 
-.canc-vazio {
-  display: flex; align-items: center; gap: 10px;
-  color: var(--texto-suave); font-size: 14px;
-  margin-top: 16px; padding: 16px;
-  background: var(--card); border: 1px solid var(--borda);
-  border-radius: var(--raio-md);
-}
-.canc-vazio svg { width: 20px; height: 20px; flex-shrink: 0; }
-
 /* ---------- Responsivo ---------- */
 @media (max-width: 560px) {
   .page { padding: 20px 16px 70px; }
@@ -857,7 +840,6 @@ input[type="email"]:focus {
   .card-opcao { padding: 15px 16px; gap: 12px; }
   .step-titulo { font-size: 22px; }
 
-  .campo-cancelar { flex-direction: column; }
   .canc-item { flex-direction: column; align-items: stretch; }
   .btn-cancelar-item { width: 100%; }
 }

@@ -16,6 +16,17 @@ function escInicio(txt) {
   return d.innerHTML;
 }
 
+// "Carregando…" na hora e, se demorar (servidor da hospedagem gratuita
+// acordando), o mesmo aviso que o agendamento sempre mostrou.
+function carregandoSecao(el, texto) {
+  el.innerHTML = `<p class="texto-suave erro-secao">${texto}</p>`;
+  const marca = el.firstElementChild;
+  setTimeout(() => {
+    if (marca.isConnected) marca.insertAdjacentHTML("beforeend",
+      "<br><small>Iniciando o servidor… a primeira visita do dia pode levar até ~1 min. Aguarde.</small>");
+  }, 4000);
+}
+
 function falhaSecao(el, tentarDeNovo) {
   el.innerHTML = `<p class="erro-secao">Não deu pra carregar agora.<button type="button">Tentar de novo</button></p>`;
   el.querySelector("button").addEventListener("click", tentarDeNovo);
@@ -30,16 +41,23 @@ function ehDiaDeFila() {
 function desenharAcoes() {
   const acoes = document.getElementById("acoes");
   const periodo = filaHojeInicio && filaHojeInicio.periodo;
+  acoes.className = "grade-2";
   if (ehDiaDeFila()) {
     const q = filaHojeInicio.qualquer_um || {};
     const esperando = (filaHojeInicio.barbeiros || []).reduce((t, b) => t + (b.esperando || 0), 0)
                     + (q.esperando || 0);
+    let situacao = "Fila fechada";
+    if (q.aberta) situacao = `${esperando} esperando · ${q.espera_min ? `uns ${q.espera_min} min` : "é agora"}`;
+    else if (q.motivo === "Ainda não abriu") {
+      situacao = filaHojeInicio.abre_as ? `A fila abre às ${filaHojeInicio.abre_as}` : "A fila ainda não abriu";
+    }
     document.getElementById("inicio-olho").textContent = "Barbearia · Por ordem de chegada";
     document.getElementById("inicio-chamada").textContent =
       "Hoje o atendimento é por ordem de chegada: entre na fila pelo celular e acompanhe sua vez.";
+    document.getElementById("fim-de-ano").hidden = true;
     acoes.innerHTML = `
       <a class="cartao-acao destaque" href="fila.html"><b>Fila agora</b>
-        <span>${q.aberta ? `${esperando} esperando · ${q.espera_min ? `uns ${q.espera_min} min` : "é agora"}` : "Fila fechada"}</span></a>
+        <span>${situacao}</span></a>
       <div class="cartao-acao apagado" aria-disabled="true"><b>Hora marcada</b>
         <span>Hoje o atendimento é por ordem de chegada</span></div>`;
     return;
@@ -49,7 +67,7 @@ function desenharAcoes() {
       <span>Escolha barbeiro e horário.</span></a>
     ${periodo ? `<a class="cartao-acao" href="fila.html"><b>Fila agora</b>
       <span>Fila online de ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)}</span></a>` : ""}`;
-  if (!periodo) acoes.classList.remove("grade-2");
+  if (!periodo) acoes.className = "";
 
   const fim = document.getElementById("fim-de-ano");
   if (periodo) {
@@ -86,7 +104,7 @@ function desenharResumo() {
 async function carregarServicosInicio() {
   const lista = document.getElementById("lista-servicos");
   const filtro = document.getElementById("filtro-servicos");
-  lista.innerHTML = `<p class="texto-suave">Carregando serviços…</p>`;
+  carregandoSecao(lista, "Carregando serviços…");
   let servicos;
   try {
     servicos = await API.listarServicos(hojeLocalISO());
@@ -112,6 +130,7 @@ async function carregarServicosInicio() {
 
 async function carregarEquipe() {
   const el = document.getElementById("equipe");
+  carregandoSecao(el, "Carregando a equipe…");
   try {
     const barbeiros = await API.listarBarbeiros();
     resumoDados.barbeiros = barbeiros;
@@ -128,6 +147,7 @@ async function carregarEquipe() {
 
 async function carregarHorario() {
   const el = document.getElementById("horario-semana");
+  carregandoSecao(el, "Carregando o horário…");
   try {
     const f = await API.funcionamento();
     resumoDados.funcionamento = f;
@@ -143,12 +163,21 @@ async function carregarHorario() {
 
 /* ---------------- início ---------------- */
 
-(async function iniciar() {
+// Tudo começa junto: a página não espera a fila pra mostrar "Hora marcada",
+// serviços, equipe e horário. Quando a resposta da fila chega, os cards se
+// ajustam e, num dia de fila, os serviços passam a levar pra fila.
+(function iniciar() {
   montarLayout("inicio");
-  try { filaHojeInicio = await API.fila.hoje(); } catch (_) { filaHojeInicio = null; }
   desenharAcoes();
-  mostrarAlertaFila(filaHojeInicio || { periodo: null });
   carregarServicosInicio();
   carregarEquipe();
   carregarHorario();
+  API.fila.hoje().then((r) => {
+    filaHojeInicio = r;
+    desenharAcoes();
+    if (ehDiaDeFila()) {
+      document.querySelectorAll("#lista-servicos .servico-item").forEach((a) => { a.href = "fila.html"; });
+    }
+    mostrarAlertaFila(r || { periodo: null });
+  }).catch(() => { /* sem resposta da fila: segue como dia normal */ });
 })();

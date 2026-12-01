@@ -1008,6 +1008,11 @@ montarLayout("agendar");
 // no passo do barbeiro. Serviço que não existe mais: começa do passo 1.
 (async function iniciarAgendar() {
   const id = Number(new URLSearchParams(location.search).get("servico"));
+  // Tira o ?servico= do endereço: o "OK" do fim recarrega a página e não pode
+  // recomeçar com o serviço do cliente anterior (nem contar ViewContent de novo).
+  if (new URLSearchParams(location.search).has("servico")) {
+    try { history.replaceState(null, "", "agendar.html"); } catch (_) { /* segue igual */ }
+  }
   if (id) {
     try {
       const escolhido = (await carregarServicos()).find((s) => s.id === id);

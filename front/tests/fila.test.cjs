@@ -263,9 +263,20 @@ test('fila: sair pede confirmação na página', async t => {
   }, comToken());
   await page.getByRole('button', {name:'Sair da fila'}).click();
   assert.equal(requisicoes.filter(r => r.method === 'POST').length, 0);
+  await new Promise(r => setTimeout(r, 600));   // toque duplo (< 0,5 s) não confirma
   await page.getByRole('button', {name:'Sim, sair da fila'}).click();
   await page.getByText('Você saiu da fila').waitFor();
   assert.equal(requisicoes.filter(r => r.url.pathname === '/api/fila/tok/sair').length, 1);
+});
+
+test('fila: toque duplo em Sair da fila não tira da fila', async t => {
+  const {page, requisicoes} = await pagina(t, 'fila.html', {
+    'GET /api/fila/tok': situacao(), 'POST /api/fila/tok/sair': {mensagem:'ok'},
+  }, comToken());
+  await page.getByRole('button', {name:'Sair da fila'}).dblclick();
+  await new Promise(r => setTimeout(r, 800));
+  assert.equal(requisicoes.filter(r => r.method === 'POST').length, 0);
+  await page.getByText('4º').waitFor();
 });
 
 test('fila: link velho', async t => {
@@ -291,6 +302,7 @@ test('fila: fora do dia', async t => {
   });
   await page.getByText('Hoje o atendimento é com horário marcado').waitFor();
   assert.equal(await page.locator('#fila-nome').count(), 0);
+  assert.equal(await page.getByRole('link', {name:'Agendar horário'}).first().getAttribute('href'), 'agendar.html');
 });
 
 test('fila: antes de abrir diz quando abre', async t => {

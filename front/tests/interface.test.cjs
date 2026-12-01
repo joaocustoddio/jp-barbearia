@@ -247,9 +247,28 @@ test('agendar: do Início ao fim manda o mesmo corpo de hoje', async t => {
 
 test('agendar: ?servico= já vem escolhido', async t => {
   const {page} = await pagina(t, 'agendar.html?servico=4', apiAgendar());
-  await page.getByText('Para o serviço de Barba', {exact: false}).first().waitFor().catch(() => {});
   await page.locator('.card-opcao', {hasText: 'Rian'}).first().waitFor();
   assert.equal(await page.evaluate(() => state.servico && state.servico.nome), 'Barba');
+});
+
+test('agendar: ?servico= que não existe começa do passo 1', async t => {
+  const {page} = await pagina(t, 'agendar.html?servico=999', apiAgendar());
+  await page.getByRole('heading', {name: 'Escolha o serviço'}).waitFor();
+  assert.equal(await page.evaluate(() => state.servico), null);
+});
+
+test('agendar: depois de confirmar, OK recomeça do zero sem repetir o Pixel', async t => {
+  const {page} = await pagina(t, 'agendar.html?servico=5', apiAgendar(), capturarPixel);
+  await page.locator('.card-opcao', {hasText: 'Rian'}).first().click();
+  await page.getByRole('button', {name: 'Ver horários disponíveis'}).click();
+  await page.getByRole('button', {name: '10:00', exact: true}).click();
+  await page.locator('#input-nome').fill('Ana Teste');
+  await page.locator('#input-telefone').fill('11988887777');
+  await page.getByRole('button', {name: 'Confirmar agendamento'}).click();
+  await page.getByRole('button', {name: 'OK'}).click();
+  await page.getByRole('heading', {name: 'Escolha o serviço'}).waitFor();
+  assert.match(page.url(), /agendar\.html$/);
+  assert.deepEqual(await page.evaluate(() => window.__pixel.filter(n => n !== 'PageView')), []);
 });
 
 test('agendar: filtro no passo 1', async t => {
@@ -304,6 +323,7 @@ test('meus: cancelar pede confirmação na página e chama a rota', async t => {
   const item = page.locator('.canc-item', {hasText: '03/12/2099'});
   await item.getByRole('button', {name: 'Cancelar'}).click();
   assert.equal(requisicoes.filter(r => r.method === 'POST').length, 0, 'primeiro toque só pede confirmação');
+  await espera(600);   // gente lê a pergunta; toque duplo (< 0,5 s) não confirma
   await item.getByRole('button', {name: 'Sim, cancelar'}).click();
   await item.getByText('Cancelado').waitFor();
   const post = requisicoes.find(r => r.url.pathname === '/api/agendamentos/cancelar');
@@ -339,6 +359,66 @@ test('fila: tela de entrar e tela de posição na moldura nova', async t => {
     a_frente: 2, espera_min: 15, barbeiro: 'Rian', servico: 'Degradê', chamado_em: null, tolerancia_min: 10}});
   await naFila.page.getByText('Já vem vindo').waitFor();
   await foto(naFila.page, 'fila-posicao.png');
+});
+
+test('início: aparece sem esperar a resposta da fila', async t => {
+  let liberar;
+  const filaDemora = new Promise(r => { liberar = r; });
+  const {page} = await pagina(t, 'index.html', apiInicio({
+    'GET /api/fila/hoje': () => filaDemora.then(() => filaDeHoje)}));
+  await page.getByRole('link', {name: /Hora marcada/}).waitFor({timeout: 1500});
+  await page.locator('.servico-item', {hasText: 'Degradê'}).waitFor({timeout: 1500});
+  await page.locator('.equipe', {hasText: 'Rian'}).waitFor({timeout: 1500});
+  liberar();
+  await page.getByRole('button', {name: 'Agora não'}).click();
+  await page.getByRole('link', {name: /Fila agora/}).waitFor();
+  assert.equal(await page.locator('.servico-item', {hasText: 'Degradê'}).getAttribute('href'), 'fila.html');
+});
+
+test('início: servidor acordando mostra Carregando e o aviso', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio({
+    'GET /api/servicos': () => espera(6000).then(() => SERVICOS)}));
+  await page.locator('#servicos').getByText('Carregando serviços…').waitFor({timeout: 1500});
+  await page.locator('#servicos').getByText('Iniciando o servidor', {exact: false}).waitFor({timeout: 5500});
+  await page.locator('.servico-item', {hasText: 'Degradê'}).waitFor({timeout: 3000});
+});
+
+test('início: dia de fila antes de abrir diz quando abre', async t => {
+  const antesDeAbrir = {...filaDeHoje, abre_as: '09:00',
+    qualquer_um: {aberta: false, motivo: 'Ainda não abriu', esperando: 0, espera_min: null}};
+  const {page} = await pagina(t, 'index.html', apiInicio({'GET /api/fila/hoje': antesDeAbrir}));
+  await page.getByRole('button', {name: 'Agora não'}).click();
+  await page.getByRole('link', {name: /Fila agora/}).getByText('A fila abre às 09:00').waitFor();
+  assert.equal(await page.getByText('Fila fechada').count(), 0);
+});
+
+test('alerta: "Como funciona a fila" leva à explicação da página inicial', async t => {
+  const {page} = await pagina(t, 'tests/fixtures/moldura.html',
+    {'GET /api/fila/hoje': comPeriodo(dataISO(20), dataISO(30))});
+  const link = page.getByRole('dialog').getByRole('link', {name: 'Como funciona a fila'});
+  assert.equal(await link.getAttribute('href'), 'index.html#como-funciona');
+});
+
+test('meus: toque duplo em Cancelar não cancela', async t => {
+  const {page, requisicoes} = await pagina(t, 'meus.html', {'GET /api/fila/hoje': semPeriodo,
+    'GET /api/agendamentos/consultar': MEUS, 'POST /api/agendamentos/cancelar': {mensagem: 'ok'}});
+  await buscarMeus(page);
+  const item = page.locator('.canc-item', {hasText: '03/12/2099'});
+  await item.getByRole('button', {name: 'Cancelar'}).dblclick();
+  await espera(800);
+  assert.equal(requisicoes.filter(r => r.method === 'POST').length, 0);
+  await item.getByText('Não dá pra desfazer.', {exact: false}).waitFor();
+});
+
+test('meus: Não desiste do cancelamento', async t => {
+  const {page, requisicoes} = await pagina(t, 'meus.html', {'GET /api/fila/hoje': semPeriodo,
+    'GET /api/agendamentos/consultar': MEUS});
+  await buscarMeus(page);
+  const item = page.locator('.canc-item', {hasText: '03/12/2099'});
+  await item.getByRole('button', {name: 'Cancelar'}).click();
+  await item.getByRole('button', {name: 'Não'}).click();
+  await item.getByRole('button', {name: 'Cancelar'}).waitFor();
+  assert.equal(requisicoes.filter(r => r.method === 'POST').length, 0);
 });
 
 test('início: API fora mostra Tentar de novo', async t => {

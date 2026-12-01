@@ -32,7 +32,7 @@ async function pagina(t, arquivo, respostas = {}, antes) {
       try { body = req.postDataJSON(); } catch { body = null; }
       requisicoes.push({url: u, method: req.method(), body});
       let r = respostas[`${req.method()} ${u.pathname}`];
-      if (typeof r === 'function') r = r(req, u);
+      if (typeof r === 'function') r = await r(req, u);   // pode demorar (servidor acordando)
       if (r && r.__status) return route.fulfill({status: r.__status, json: r.json || {}});
       return route.fulfill({json: r === undefined ? [] : r});
     }

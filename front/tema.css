@@ -19,7 +19,9 @@
 /* ---------- topo ---------- */
 .topo {
   position: sticky; top: 0; z-index: 20;
+  background: var(--bg);   /* reserva pra navegador sem color-mix (iPhone antigo) */
   background: color-mix(in srgb, var(--bg) 90%, transparent);
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--borda);
 }
@@ -42,7 +44,9 @@
 /* ---------- barra de navegação embaixo ---------- */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  background: var(--bg-elevada);   /* reserva pra navegador sem color-mix */
   background: color-mix(in srgb, var(--bg-elevada) 94%, transparent);
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   border-top: 1px solid var(--borda);
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -172,11 +176,16 @@
 .duvidas details { border-bottom: 1px solid var(--borda); padding: 12px 0; }
 .duvidas summary { cursor: pointer; font-weight: 600; }
 .duvidas p { margin: 8px 0 0; color: var(--texto-suave); }
-.erro-secao { color: var(--texto-suave); }
+.erro-secao { color: var(--texto-suave); grid-column: 1 / -1; }
 .erro-secao button {
   margin-left: 8px; background: none; border: 1px solid var(--borda); color: var(--texto);
   border-radius: var(--raio-sm); padding: 4px 10px; cursor: pointer;
 }
+
+/* ---------- Meus horários: confirmação do cancelamento ---------- */
+.canc-acoes { display: grid; gap: 8px; }
+.btn-cancelar-item.secundario { background: var(--card); color: var(--texto); border-color: var(--borda); }
+.btn-cancelar-item.secundario:hover { background: var(--card-hover); color: var(--texto); }
 
 /* ---------- alerta dos dias de fila ---------- */
 .alerta-fundo {

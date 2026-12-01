@@ -47,32 +47,43 @@ async function buscarMeusHorarios(ev) {
         <strong>${dataCompletaBR(a.data)} às ${String(a.hora).slice(0, 5)}</strong>
         <span>${escMeus(a.servico_nome)} · ${escMeus(a.barbeiro_nome)}</span>
       </div>
-      <button class="btn-cancelar-item" type="button">Cancelar</button>
+      <div class="canc-acoes">${BOTAO_CANCELAR}</div>
     </div>`).join("");
   lista.onclick = (e) => cancelarMeuHorario(e, tel);
 }
 
+const ESPERA_CONFIRMAR_MS = 500;   // toque duplo não confirma o cancelamento
+
+const BOTAO_CANCELAR = `<button class="btn-cancelar-item" type="button" data-acao="pedir">Cancelar</button>`;
+
 async function cancelarMeuHorario(ev, telefone) {
-  const botao = ev.target.closest(".btn-cancelar-item");
+  const botao = ev.target.closest("button[data-acao]");
   if (!botao) return;
   const item = botao.closest(".canc-item");
-  // Primeiro toque pede confirmação no próprio botão.
-  if (botao.dataset.confirmar !== "1") {
-    botao.dataset.confirmar = "1";
-    botao.textContent = "Sim, cancelar";
+  const area = item.querySelector(".canc-acoes");
+  const acao = botao.dataset.acao;
+
+  // Primeiro toque: pergunta na própria página, com "Não" pra desistir.
+  if (acao === "pedir") {
+    area.dataset.armadoEm = String(Date.now());
+    area.innerHTML = `
+      <span class="texto-suave">Cancelar este horário? Não dá pra desfazer.</span>
+      <button class="btn-cancelar-item secundario" type="button" data-acao="nao">Não</button>
+      <button class="btn-cancelar-item" type="button" data-acao="sim">Sim, cancelar</button>`;
     return;
   }
+  if (acao === "nao") { area.innerHTML = BOTAO_CANCELAR; return; }
+
+  // "Sim": o segundo toque de um toque duplo (< meio segundo) não confirma.
+  if (Date.now() - Number(area.dataset.armadoEm) < ESPERA_CONFIRMAR_MS) return;
   botao.disabled = true;
   botao.textContent = "Cancelando…";
   try {
     await API.cancelarAgendamentoCliente(Number(item.dataset.id), telefone);
     item.classList.add("cancelado");
-    botao.remove();
-    item.querySelector(".canc-item-info").insertAdjacentHTML("beforeend", `<span class="canc-ok">Cancelado ✓</span>`);
+    area.innerHTML = `<span class="canc-ok">Cancelado ✓</span>`;
   } catch (e) {
-    botao.disabled = false;
-    botao.dataset.confirmar = "";
-    botao.textContent = "Cancelar";
+    area.innerHTML = BOTAO_CANCELAR;
     document.getElementById("meus-erro").textContent = e.message || "Não foi possível cancelar.";
   }
 }

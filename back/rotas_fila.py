@@ -225,6 +225,7 @@ def _iso(valor):
 
 @app.route("/api/fila/recuperar", methods=["POST"])
 @limiter.limit("5 per minute", key_func=_chave_telefone)
+@limiter.limit("60 per minute")   # teto geral: impede varrer uma lista de números
 def recuperar_lugar():
     """Quem perdeu a página da fila acha o lugar de novo pelo WhatsApp.
     Mesmo nível de segurança do "Meus agendamentos": quem sabe o número vê a vez."""

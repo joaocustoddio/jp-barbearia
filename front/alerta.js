@@ -54,7 +54,7 @@ async function mostrarAlertaFila(hojeFila) {
         texto: `De ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)} não teremos horário marcado. `
              + "O atendimento será por ordem de chegada: no dia, entre na fila pelo site e acompanhe sua vez pelo celular.",
         acoes: `<button class="botao" type="button" data-fecha>Entendi</button>
-                <a class="botao secundario" href="fila.html" data-fecha>Como funciona a fila</a>`,
+                <a class="botao secundario" href="index.html#como-funciona" data-fecha>Como funciona a fila</a>`,
       };
 
   const antes = document.activeElement;

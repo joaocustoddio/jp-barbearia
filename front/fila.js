@@ -9,6 +9,7 @@
 
 const CHAVE_TOKEN = "fila_token";
 const INTERVALO_CONSULTA_MS = 15000;
+const ESPERA_CONFIRMAR_MS = 500;   // toque duplo não confirma "Sair da fila"
 const app = document.getElementById("fila-app");
 const avisoReconectando = document.getElementById("fila-reconectando");
 
@@ -135,7 +136,7 @@ async function mostrarEscolha() {
       <p class="fila-olho">Fila de chegada</p>
       <h1 class="fila-titulo">Fila agora</h1>
       <p class="fila-texto">${esc(texto)}</p>
-      ${agendar ? `<a class="fila-btn" style="display:block;text-align:center;text-decoration:none;" href="index.html">Agendar horário</a>` : ""}`;
+      ${agendar ? `<a class="fila-btn" style="display:block;text-align:center;text-decoration:none;" href="agendar.html">Agendar horário</a>` : ""}`;
     return;
   }
   filaHoje = hoje;
@@ -370,10 +371,13 @@ function mostrarSituacao(token, s) {
   sair.addEventListener("click", async () => {
     if (sair.dataset.confirmar !== "1") {
       sair.dataset.confirmar = "1";
+      sair.dataset.armadoEm = String(Date.now());
       sair.textContent = "Sim, sair da fila";
       sair.className = "fila-btn perigo";
       return;
     }
+    // Toque duplo (o segundo toque chega em menos de meio segundo) não confirma.
+    if (Date.now() - Number(sair.dataset.armadoEm) < ESPERA_CONFIRMAR_MS) return;
     sair.disabled = true;
     try {
       await API.fila.sair(token);
