@@ -115,7 +115,9 @@ function apiInicio(extra = {}) {
 
 test('início: serviços e barbeiros da API', async t => {
   const {page} = await pagina(t, 'index.html', apiInicio());
-  await page.getByRole('heading', {name: 'Padrão JP'}).waitFor();
+  await page.getByRole('heading', {name: 'JP Barbearia'}).waitFor();
+  await page.locator('#inicio-olho').getByText('Barbearia', {exact: true}).waitFor();
+  assert.equal(await page.getByText('Padrão JP').count(), 0);
   for (const s of SERVICOS) await page.locator('.servico-item', {hasText: s.nome}).first().waitFor();
   for (const b of BARBEIROS) await page.locator('.equipe', {hasText: b.nome}).waitFor();
   await page.getByText('R$ 40,00').first().waitFor();
@@ -144,6 +146,44 @@ test('início: filtro sem serviço não aparece', async t => {
   await page.getByRole('button', {name: 'Combos'}).waitFor();
   assert.equal(await page.getByRole('button', {name: 'Extras'}).count(), 0);
   assert.equal(await page.locator('#lista-servicos .servico-item').count(), semExtras.length);
+});
+
+test('topo: logo oficial dourada, sem o quadrado JP nem Padrão JP', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio());
+  const logo = page.getByRole('banner').getByRole('img', {name: 'JP Barbearia'});
+  await logo.waitFor();
+  assert.equal(await logo.getAttribute('src'), 'img/logo-dourada.png');
+  await page.waitForFunction(() => {
+    const i = document.querySelector('.topo-logo');
+    return i && i.complete && i.naturalWidth > 0;
+  });
+  assert.equal(await page.getByRole('banner').getByText('Padrão JP').count(), 0);
+});
+
+test('início: como funciona com as datas do cadastro', async t => {
+  const inicio = dataISO(20), fim = dataISO(30);
+  const {page} = await pagina(t, 'index.html', apiInicio({'GET /api/fila/hoje': comPeriodo(inicio, fim)}),
+    `localStorage.setItem('alerta-fila-${inicio}', '1');`);
+  const como = page.locator('#como-funciona');
+  await como.getByText('Escolha o serviço e o barbeiro.').waitFor();
+  await como.getByText(`Nos dias de fila (de ${ddmm(inicio)} a ${ddmm(fim)})`, {exact: false}).waitFor();
+  await como.getByText('Pague na cadeira: Pix, cartão ou dinheiro.').waitFor();
+  assert.equal(await page.getByText('Simples assim').count(), 0);
+});
+
+test('início: como funciona sem período não mostra datas', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio());
+  await page.locator('#como-funciona').getByText('Nos dias de fila, você acompanha', {exact: false}).waitFor();
+});
+
+test('início: títulos simples (Horário e Dúvidas frequentes)', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio());
+  await page.locator('#horario-semana > div').first().waitFor();
+  await page.getByText('Dúvidas frequentes', {exact: true}).waitFor();
+  for (const fora of ['Quando abrimos', 'Perguntas', 'Simples assim']) {
+    assert.equal(await page.getByText(fora, {exact: true}).count(), 0, fora);
+  }
+  await page.locator('.regra', {hasText: 'Atraso de até 10 min'}).getByText('Atendemos normal').waitFor();
 });
 
 test('início: dia normal mostra Hora marcada', async t => {
@@ -175,12 +215,14 @@ test('início: dia de fila mostra Fila agora e apaga Hora marcada', async t => {
   await foto(page, 'inicio-fila.png');
 });
 
-test('início: resumo com horário e a partir de R$', async t => {
+test('início: resumo com horário e a partir de R$ sem contar os Extras', async t => {
   const {page} = await pagina(t, 'index.html', apiInicio());
-  await page.getByText('Aberto agora').waitFor();
-  await page.getByText('Hoje 09:00 às 20:00').waitFor();
-  await page.getByText('R$ 10,00').first().waitFor();
-  await page.locator('.resumo-item', {hasText: 'barbeiros'}).getByText('3').waitFor();
+  const status = page.locator('.resumo-item').first();
+  await status.getByText('Aberto', {exact: true}).waitFor();
+  await status.getByText('Hoje 09:00 às 20:00').waitFor();
+  // Sobrancelha (R$ 10, Extras) não conta: o "a partir de" é a Barba, R$ 25.
+  await page.locator('.resumo-item', {hasText: 'A partir de'}).getByText('R$ 25,00').waitFor();
+  await page.locator('.resumo-item', {hasText: 'Barbeiros'}).getByText('3').waitFor();
   const sabado = page.locator('#horario-semana > div', {hasText: 'Sábado'});
   await sabado.getByText('08:00 às 19:00').waitFor();
   await page.locator('#horario-semana > div', {hasText: 'Domingo'}).getByText('Fechado').waitFor();

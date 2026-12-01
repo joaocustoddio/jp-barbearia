@@ -22,7 +22,7 @@ const STORY = {
   borda: "#333a4a",
   texto: "#f3f4f7",
   suave: "#9aa1b1",
-  acento: "#f5a623",
+  acento: "#d0a751",
 };
 
 /** Carrega a foto do barbeiro. Devolve null se não tiver ou falhar. */
@@ -155,7 +155,7 @@ function desenharStory(ctx, data, barbeiros) {
       b.mostrar.forEach((hora, k) => {
         const cx = margem + 44 + (k % porLinha) * (chipL + 18);
         const cy = y + 162 + Math.floor(k / porLinha) * 82;
-        ctx.fillStyle = "rgba(245, 166, 35, 0.14)";
+        ctx.fillStyle = "rgba(208, 167, 81, 0.14)";
         cantoArredondado(ctx, cx, cy, chipL, 62, 16);
         ctx.fill();
         ctx.strokeStyle = STORY.acento;

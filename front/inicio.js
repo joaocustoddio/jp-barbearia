@@ -51,7 +51,6 @@ function desenharAcoes() {
     else if (q.motivo === "Ainda não abriu") {
       situacao = filaHojeInicio.abre_as ? `A fila abre às ${filaHojeInicio.abre_as}` : "A fila ainda não abriu";
     }
-    document.getElementById("inicio-olho").textContent = "Barbearia · Por ordem de chegada";
     document.getElementById("inicio-chamada").textContent =
       "Hoje o atendimento é por ordem de chegada: entre na fila pelo celular e acompanhe sua vez.";
     document.getElementById("fim-de-ano").hidden = true;
@@ -88,13 +87,15 @@ function desenharResumo() {
   const itens = [];
   if (f) {
     const hoje = f.hoje;
-    itens.push(`<div class="cartao resumo-item"><b>${hoje.aberto_agora ? "Aberto agora" : "Fechado agora"}</b>
-      <span>${hoje.fechado ? "Hoje fechado" : `Hoje ${hoje.abertura} às ${hoje.fechamento}`}</span></div>`);
+    itens.push(`<div class="cartao resumo-item"><b class="${hoje.aberto_agora ? "aberto" : ""}">${hoje.aberto_agora ? "Aberto" : "Fechado"}</b>
+      <span>${hoje.fechado ? "Hoje não abrimos" : `Hoje ${hoje.abertura} às ${hoje.fechamento}`}</span></div>`);
   }
-  if (b) itens.push(`<div class="cartao resumo-item"><b>${b.length}</b><span>barbeiros</span></div>`);
+  if (b) itens.push(`<div class="cartao resumo-item"><b>${b.length}</b><span>Barbeiros</span></div>`);
   if (s && s.length) {
-    const menor = Math.min(...s.map((x) => Number(x.preco)));
-    itens.push(`<div class="cartao resumo-item"><b>${precoBR(menor)}</b><span>a partir de</span></div>`);
+    // "A partir de" sem os Extras: ninguém vai à barbearia só pela sobrancelha.
+    const principais = s.filter((x) => x.categoria !== "Extras");
+    const menor = Math.min(...(principais.length ? principais : s).map((x) => Number(x.preco)));
+    itens.push(`<div class="cartao resumo-item"><b>${precoBR(menor)}</b><span>A partir de</span></div>`);
   }
   el.innerHTML = itens.join("");
 }
@@ -175,6 +176,11 @@ async function carregarHorario() {
   API.fila.hoje().then((r) => {
     filaHojeInicio = r;
     desenharAcoes();
+    const periodo = r && r.periodo;
+    if (periodo) {
+      document.getElementById("como-fila").textContent =
+        `Nos dias de fila (de ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)}), você acompanha sua vez pelo celular.`;
+    }
     if (ehDiaDeFila()) {
       document.querySelectorAll("#lista-servicos .servico-item").forEach((a) => { a.href = "fila.html"; });
     }

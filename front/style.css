@@ -19,9 +19,9 @@
   --texto-suave:   #9aa1b1;
   --texto-fraco:   #626a7a;
 
-  --acento:        #f5a623;
-  --acento-forte:  #ffb648;
-  --acento-fraco:  rgba(245, 166, 35, 0.14);
+  --acento:        #d0a751;   /* dourado da placa da barbearia */
+  --acento-forte:  #e2bd6c;
+  --acento-fraco:  rgba(208, 167, 81, 0.14);
   --acento-texto:  #14100a;
 
   --erro:          #ef5350;
@@ -52,7 +52,7 @@ html, body {
 body {
   min-height: 100vh;
   background:
-    radial-gradient(circle at 15% 0%, rgba(245,166,35,0.06), transparent 45%),
+    radial-gradient(circle at 15% 0%, rgba(208,167,81,0.06), transparent 45%),
     var(--bg);
 }
 
@@ -91,7 +91,7 @@ a { color: inherit; }
   width: 52px;
   height: 52px;
   border-radius: 14px;
-  background: linear-gradient(145deg, var(--acento), #c9790f);
+  background: linear-gradient(145deg, var(--acento), #9c7a32);
   display: flex;
   align-items: center;
   justify-content: center;
