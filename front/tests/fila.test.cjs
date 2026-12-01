@@ -110,7 +110,7 @@ test('site: dia de fila mostra o caminho da fila', async t => {
     }
     return {barbeiro_id: 2, dias};
   };
-  const {page} = await pagina(t, 'index.html', {
+  const {page} = await pagina(t, 'agendar.html', {
     'GET /api/servicos': [{id:1, nome:'Corte', preco:40, duracao_min:30}],
     'GET /api/barbeiros': [{id:2, nome:'Rian'}],
     'GET /api/horarios-disponiveis-periodo': todosDeFila,
@@ -277,7 +277,7 @@ test('fila: domingo no meio do período', async t => {
 });
 
 test('site: cartão da fila no topo', async t => {
-  const {page} = await pagina(t, 'index.html', {
+  const {page} = await pagina(t, 'agendar.html', {
     'GET /api/fila/hoje': filaHoje, 'GET /api/servicos': servicos, 'GET /api/barbeiros': [],
   });
   const link = page.getByRole('link', {name:'Entrar na fila'});

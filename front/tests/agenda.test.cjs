@@ -112,7 +112,7 @@ test('reajuste exige confirmação e envia vigência escolhida',async t=>{
 });
 
 test('cliente vê preço da data antes de confirmar e recebe a confirmação',async t=>{
-  const {page,requisicoes}=await pagina(t,'index.html');
+  const {page,requisicoes}=await pagina(t,'agendar.html');
   await page.evaluate(async()=>{state.servico={id:1,nome:'Corte',preco:40,duracao_min:50};state.barbeiro={id:2,nome:'Rian'};state.data='2099-11-03';await renderPassoHorario();});
   await page.getByRole('button',{name:'09:00',exact:true}).click();
   assert.match(await page.locator('#step-content').textContent(),/60,00/);

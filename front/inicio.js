@@ -1,0 +1,154 @@
+/* =====================================================
+   inicio.js — página inicial (index.html).
+
+   Cada seção busca o que precisa e, se a API falhar, mostra "Tentar de novo"
+   só naquela seção: o resto da página continua de pé.
+   ===================================================== */
+
+const NOMES_DIA = { segunda: "Segunda", "terça": "Terça", quarta: "Quarta", quinta: "Quinta",
+                    sexta: "Sexta", "sábado": "Sábado", domingo: "Domingo" };
+
+let filaHojeInicio = null;   // /api/fila/hoje (null = dia normal sem período, ou API fora)
+
+function escInicio(txt) {
+  const d = document.createElement("div");
+  d.textContent = txt == null ? "" : String(txt);
+  return d.innerHTML;
+}
+
+function falhaSecao(el, tentarDeNovo) {
+  el.innerHTML = `<p class="erro-secao">Não deu pra carregar agora.<button type="button">Tentar de novo</button></p>`;
+  el.querySelector("button").addEventListener("click", tentarDeNovo);
+}
+
+function ehDiaDeFila() {
+  return !!(filaHojeInicio && filaHojeInicio.dia_de_fila);
+}
+
+/* ---------------- cards de ação e chamada ---------------- */
+
+function desenharAcoes() {
+  const acoes = document.getElementById("acoes");
+  const periodo = filaHojeInicio && filaHojeInicio.periodo;
+  if (ehDiaDeFila()) {
+    const q = filaHojeInicio.qualquer_um || {};
+    const esperando = (filaHojeInicio.barbeiros || []).reduce((t, b) => t + (b.esperando || 0), 0)
+                    + (q.esperando || 0);
+    document.getElementById("inicio-olho").textContent = "Barbearia · Por ordem de chegada";
+    document.getElementById("inicio-chamada").textContent =
+      "Hoje o atendimento é por ordem de chegada: entre na fila pelo celular e acompanhe sua vez.";
+    acoes.innerHTML = `
+      <a class="cartao-acao destaque" href="fila.html"><b>Fila agora</b>
+        <span>${q.aberta ? `${esperando} esperando · ${q.espera_min ? `uns ${q.espera_min} min` : "é agora"}` : "Fila fechada"}</span></a>
+      <div class="cartao-acao apagado" aria-disabled="true"><b>Hora marcada</b>
+        <span>Hoje o atendimento é por ordem de chegada</span></div>`;
+    return;
+  }
+  acoes.innerHTML = `
+    <a class="cartao-acao destaque" href="agendar.html"><b>Hora marcada</b>
+      <span>Escolha barbeiro e horário.</span></a>
+    ${periodo ? `<a class="cartao-acao" href="fila.html"><b>Fila agora</b>
+      <span>Fila online de ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)}</span></a>` : ""}`;
+  if (!periodo) acoes.classList.remove("grade-2");
+
+  const fim = document.getElementById("fim-de-ano");
+  if (periodo) {
+    fim.innerHTML = `<p class="olho">Fim de ano</p>
+      <p style="margin:0">Nos dias ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)} o atendimento é por ordem de chegada.
+      No dia, entre na fila pelo celular e acompanhe sua vez.</p>`;
+    fim.hidden = false;
+  }
+}
+
+/* ---------------- resumo ---------------- */
+
+const resumoDados = { funcionamento: undefined, barbeiros: undefined, servicos: undefined };
+
+function desenharResumo() {
+  const el = document.getElementById("resumo");
+  const f = resumoDados.funcionamento, b = resumoDados.barbeiros, s = resumoDados.servicos;
+  const itens = [];
+  if (f) {
+    const hoje = f.hoje;
+    itens.push(`<div class="cartao resumo-item"><b>${hoje.aberto_agora ? "Aberto agora" : "Fechado agora"}</b>
+      <span>${hoje.fechado ? "Hoje fechado" : `Hoje ${hoje.abertura} às ${hoje.fechamento}`}</span></div>`);
+  }
+  if (b) itens.push(`<div class="cartao resumo-item"><b>${b.length}</b><span>barbeiros</span></div>`);
+  if (s && s.length) {
+    const menor = Math.min(...s.map((x) => Number(x.preco)));
+    itens.push(`<div class="cartao resumo-item"><b>${precoBR(menor)}</b><span>a partir de</span></div>`);
+  }
+  el.innerHTML = itens.join("");
+}
+
+/* ---------------- serviços ---------------- */
+
+async function carregarServicosInicio() {
+  const lista = document.getElementById("lista-servicos");
+  const filtro = document.getElementById("filtro-servicos");
+  lista.innerHTML = `<p class="texto-suave">Carregando serviços…</p>`;
+  let servicos;
+  try {
+    servicos = await API.listarServicos(hojeLocalISO());
+  } catch (_) {
+    filtro.innerHTML = "";
+    falhaSecao(lista, carregarServicosInicio);
+    return;
+  }
+  resumoDados.servicos = servicos;
+  desenharResumo();
+  const destino = (s) => ehDiaDeFila() ? "fila.html" : `agendar.html?servico=${s.id}`;
+  montarFiltroServicos(filtro, servicos, (visiveis) => {
+    lista.innerHTML = visiveis.map((s) => `
+      <a class="servico-item" href="${destino(s)}">
+        ${s.imagem ? `<img src="img/${escInicio(s.imagem)}" alt="" loading="lazy">` : ""}
+        <span class="servico-info"><b>${escInicio(s.nome)}</b><span>${s.duracao_min} min</span></span>
+        <span class="servico-preco">${precoBR(s.preco)}</span>
+      </a>`).join("");
+  });
+}
+
+/* ---------------- equipe ---------------- */
+
+async function carregarEquipe() {
+  const el = document.getElementById("equipe");
+  try {
+    const barbeiros = await API.listarBarbeiros();
+    resumoDados.barbeiros = barbeiros;
+    desenharResumo();
+    el.innerHTML = barbeiros.map((b) => `
+      <div>${b.foto ? `<img src="img/${escInicio(b.foto)}" alt="">` : `<span class="sem-foto">${escInicio(b.nome.charAt(0))}</span>`}
+        <b>${escInicio(b.nome)}</b></div>`).join("");
+  } catch (_) {
+    falhaSecao(el, carregarEquipe);
+  }
+}
+
+/* ---------------- horário ---------------- */
+
+async function carregarHorario() {
+  const el = document.getElementById("horario-semana");
+  try {
+    const f = await API.funcionamento();
+    resumoDados.funcionamento = f;
+    desenharResumo();
+    const hojeIdx = (new Date().getDay() + 6) % 7;   // 0 = segunda
+    el.innerHTML = f.semana.map((d, i) => `
+      <div${i === hojeIdx ? ' class="hoje"' : ""}><span>${NOMES_DIA[d.dia] || d.dia}</span>
+        <span>${d.fechado ? "Fechado" : `${d.abertura} às ${d.fechamento}`}</span></div>`).join("");
+  } catch (_) {
+    falhaSecao(el, carregarHorario);
+  }
+}
+
+/* ---------------- início ---------------- */
+
+(async function iniciar() {
+  montarLayout("inicio");
+  try { filaHojeInicio = await API.fila.hoje(); } catch (_) { filaHojeInicio = null; }
+  desenharAcoes();
+  mostrarAlertaFila(filaHojeInicio || { periodo: null });
+  carregarServicosInicio();
+  carregarEquipe();
+  carregarHorario();
+})();

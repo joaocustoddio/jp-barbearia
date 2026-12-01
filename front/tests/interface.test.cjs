@@ -86,3 +86,126 @@ test('alerta: API fora não mostra nada nem quebra a página', async t => {
   assert.equal(await page.getByRole('dialog').count(), 0);
   await page.getByRole('heading', {name: 'Teste'}).waitFor();
 });
+
+// ---------------------------------------------------------------- Início
+
+const SERVICOS = [
+  {id: 1, nome: 'Degradê', preco: 40, duracao_min: 40, imagem: 'degrade.jpg', categoria: 'Cortes'},
+  {id: 2, nome: 'Corte Social', preco: 35, duracao_min: 30, imagem: 'social.jpg', categoria: 'Cortes'},
+  {id: 4, nome: 'Barba', preco: 25, duracao_min: 20, imagem: 'barba.jpg', categoria: 'Barba'},
+  {id: 5, nome: 'Corte + Barba', preco: 60, duracao_min: 50, imagem: 'corte-barba.jpg', categoria: 'Combos'},
+  {id: 9, nome: 'Corte + Progressiva', preco: 75, duracao_min: 60, imagem: null, categoria: 'Química'},
+  {id: 6, nome: 'Sobrancelha', preco: 10, duracao_min: 10, imagem: null, categoria: 'Extras'},
+];
+const BARBEIROS = [{id: 1, nome: 'JP', foto: 'jp.jpg'}, {id: 2, nome: 'Rian', foto: 'rian.jpg'},
+  {id: 3, nome: 'Gabriel Xeybão', foto: 'xeybao.jpg'}];
+const SEMANA = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'].map((dia, i) => ({
+  dia, fechado: i === 6, abertura: i === 6 ? null : (i === 4 ? '08:20' : i === 5 ? '08:00' : '09:00'),
+  fechamento: i === 6 ? null : (i === 5 ? '19:00' : '20:00')}));
+const FUNCIONAMENTO = {hoje: {data: dataISO(0), fechado: false, abertura: '09:00', fechamento: '20:00',
+  aberto_agora: true}, semana: SEMANA};
+const filaDeHoje = {dia_de_fila: true, periodo: {inicio: dataISO(-1), fim: dataISO(5)},
+  barbeiros: [{id: 2, nome: 'Rian', aberta: true, esperando: 2, espera_min: 40}],
+  qualquer_um: {aberta: true, esperando: 2, espera_min: 30}};
+
+function apiInicio(extra = {}) {
+  return {'GET /api/servicos': SERVICOS, 'GET /api/barbeiros': BARBEIROS,
+    'GET /api/funcionamento': FUNCIONAMENTO, 'GET /api/fila/hoje': semPeriodo, ...extra};
+}
+
+test('início: serviços e barbeiros da API', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio());
+  await page.getByRole('heading', {name: 'Padrão JP'}).waitFor();
+  for (const s of SERVICOS) await page.locator('.servico-item', {hasText: s.nome}).first().waitFor();
+  for (const b of BARBEIROS) await page.locator('.equipe', {hasText: b.nome}).waitFor();
+  await page.getByText('R$ 40,00').first().waitFor();
+  await foto(page, 'inicio.png');
+});
+
+test('início: filtro Combos mostra só combos e Todos volta', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio());
+  const itens = page.locator('#lista-servicos .servico-item');
+  await itens.first().waitFor();
+  assert.equal(await itens.count(), SERVICOS.length);
+  assert.equal(await page.getByRole('button', {name: 'Todos'}).getAttribute('aria-pressed'), 'true');
+  await page.getByRole('button', {name: 'Combos'}).click();
+  assert.equal(await itens.count(), 1);
+  await itens.filter({hasText: 'Corte + Barba'}).waitFor();
+  await page.getByRole('button', {name: 'Química'}).click();
+  assert.equal(await itens.count(), 1);
+  await page.getByRole('button', {name: 'Todos'}).click();
+  assert.equal(await itens.count(), SERVICOS.length);
+});
+
+test('início: filtro sem serviço não aparece', async t => {
+  const semExtras = SERVICOS.filter(s => s.categoria !== 'Extras').concat(
+    [{id: 99, nome: 'Novo', preco: 30, duracao_min: 30, imagem: null, categoria: null}]);
+  const {page} = await pagina(t, 'index.html', apiInicio({'GET /api/servicos': semExtras}));
+  await page.getByRole('button', {name: 'Combos'}).waitFor();
+  assert.equal(await page.getByRole('button', {name: 'Extras'}).count(), 0);
+  assert.equal(await page.locator('#lista-servicos .servico-item').count(), semExtras.length);
+});
+
+test('início: dia normal mostra Hora marcada', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio());
+  const hora = page.getByRole('link', {name: /Hora marcada/});
+  await hora.waitFor();
+  assert.equal(await hora.getAttribute('href'), 'agendar.html');
+  assert.equal(await page.getByRole('link', {name: /Fila agora/}).count(), 0);
+});
+
+test('início: dia normal com período cadastrado avisa da fila', async t => {
+  const inicio = dataISO(20), fim = dataISO(30);
+  const {page} = await pagina(t, 'index.html', apiInicio({'GET /api/fila/hoje': comPeriodo(inicio, fim)}),
+    `localStorage.setItem('alerta-fila-${inicio}', '1');`);
+  await page.getByText(`Fila online de ${ddmm(inicio)} a ${ddmm(fim)}`).first().waitFor();
+  await page.getByRole('link', {name: /Hora marcada/}).waitFor();
+});
+
+test('início: dia de fila mostra Fila agora e apaga Hora marcada', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio({'GET /api/fila/hoje': filaDeHoje}));
+  await page.getByRole('button', {name: 'Agora não'}).click();
+  const fila = page.getByRole('link', {name: /Fila agora/});
+  await fila.waitFor();
+  assert.equal(await fila.getAttribute('href'), 'fila.html');
+  await fila.getByText('4 esperando · uns 30 min').waitFor();
+  const hora = page.locator('.cartao-acao', {hasText: 'Hora marcada'});
+  assert.match(await hora.getAttribute('class'), /apagado/);
+  await hora.getByText('Hoje o atendimento é por ordem de chegada').waitFor();
+  await foto(page, 'inicio-fila.png');
+});
+
+test('início: resumo com horário e a partir de R$', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio());
+  await page.getByText('Aberto agora').waitFor();
+  await page.getByText('Hoje 09:00 às 20:00').waitFor();
+  await page.getByText('R$ 10,00').first().waitFor();
+  await page.locator('.resumo-item', {hasText: 'barbeiros'}).getByText('3').waitFor();
+  const sabado = page.locator('#horario-semana > div', {hasText: 'Sábado'});
+  await sabado.getByText('08:00 às 19:00').waitFor();
+  await page.locator('#horario-semana > div', {hasText: 'Domingo'}).getByText('Fechado').waitFor();
+});
+
+test('início: tocar no serviço abre agendar.html?servico=ID', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio());
+  await page.locator('.servico-item', {hasText: 'Corte + Barba'}).click();
+  await page.waitForURL(/agendar\.html\?servico=5$/);
+});
+
+test('início: no dia de fila o serviço leva para a fila', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio({'GET /api/fila/hoje': filaDeHoje}));
+  await page.getByRole('button', {name: 'Agora não'}).click();
+  assert.equal(await page.locator('.servico-item', {hasText: 'Barba'}).first().getAttribute('href'), 'fila.html');
+});
+
+test('início: API fora mostra Tentar de novo', async t => {
+  let falhar = true;
+  const {page} = await pagina(t, 'index.html', apiInicio({
+    'GET /api/servicos': () => falhar ? {__status: 500, json: {}} : SERVICOS}));
+  const tentar = page.locator('#servicos').getByRole('button', {name: 'Tentar de novo'});
+  await tentar.waitFor();
+  await page.locator('.equipe', {hasText: 'Rian'}).waitFor();
+  falhar = false;
+  await tentar.click();
+  await page.locator('.servico-item', {hasText: 'Degradê'}).waitFor();
+});

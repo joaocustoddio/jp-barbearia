@@ -188,7 +188,7 @@
   background: var(--bg-elevada); border: 1px solid var(--acento); border-radius: var(--raio-lg);
   padding: 22px 18px 18px;
 }
-.alerta-caixa h2 { margin: 0 0 8px; font: 800 22px/1.2 var(--fonte-titulo); }
+.alerta-caixa h2 { margin: 0 0 8px; padding-right: 28px; font: 800 22px/1.2 var(--fonte-titulo); }
 .alerta-caixa p { margin: 0 0 16px; color: var(--texto-suave); }
 .alerta-fechar {
   position: absolute; top: 10px; right: 10px; width: 36px; height: 36px;
