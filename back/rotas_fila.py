@@ -103,13 +103,16 @@ def fila_de_hoje():
         amanha = (data_hoje() + timedelta(days=1)).isoformat()
         proximo = fila_dados.proximo_dia_de_fila(conn, amanha)
         periodo = fila_dados.periodo_vigente(conn, hoje)
+        dias_fila = fila_dados.proximos_dias_de_fila(conn, hoje)
         conn.close()
         return jsonify({"dia_de_fila": False, "fechado_hoje": bool(em_fila and fechado),
-                        "proximo_dia_de_fila": proximo, "periodo": periodo, "barbeiros": [],
+                        "proximo_dia_de_fila": proximo, "periodo": periodo, "dias_fila": dias_fila,
+                        "barbeiros": [],
                         "qualquer_um": {"aberta": False, "motivo": "Fila fechada",
                                         "esperando": 0, "espera_min": None}})
     dia = fila_dados.carregar_dia(conn, hoje, _agora_min())
     periodo = fila_dados.periodo_vigente(conn, hoje)
+    dias_fila = fila_dados.proximos_dias_de_fila(conn, hoje)
     conn.close()
 
     trabalhando = {b.id for b in dia.barbeiros}
@@ -138,6 +141,7 @@ def fila_de_hoje():
     return jsonify({
         "dia_de_fila": True,
         "periodo": periodo,
+        "dias_fila": dias_fila,
         "barbeiros": barbeiros,
         "abre_as": (min_para_hhmm(min(ainda_vai_abrir))
                     if ainda_vai_abrir and not dia.abertos_agora else None),
@@ -274,6 +278,23 @@ def situacao_na_fila(token):
     return jsonify(corpo)
 
 
+@app.route("/api/fila/<token>/indo", methods=["POST"])
+@limiter.limit("10 per minute", key_func=_chave_token)
+def estou_indo(token):
+    """Cliente chamado tocou em "Estou indo": o painel mostra pro barbeiro."""
+    conn = get_connection()
+    try:
+        reg = fila_dados.buscar_por_token(conn, token)
+        if not reg:
+            return jsonify({"erro": MSG_LINK}), 404
+        if reg["status"] != "chamado":
+            return jsonify({"erro": "Você ainda não foi chamado."}), 409
+        fila_dados.marcar_indo(conn, reg["id"])
+    finally:
+        conn.close()
+    return jsonify({"mensagem": "Te esperamos!"})
+
+
 @app.route("/api/fila/<token>/sair", methods=["POST"])
 @limiter.limit("10 per minute", key_func=_chave_token)
 def sair_da_fila(token):
@@ -333,6 +354,7 @@ def _serializar(reg, estimativa=None):
         "servico": reg.get("servico"), "barbeiro_id": reg["barbeiro_id"],
         "atendido_por": reg["atendido_por"], "status": reg["status"],
         "entrou_em": _iso(reg.get("entrou_em")), "chamado_em": _iso(reg.get("chamado_em")),
+        "confirmou_em": _iso(reg.get("confirmou_em")),
         "inicio_estimado": min_para_hhmm(inicio[1]) if inicio else None,
         "agendamento_id": reg.get("agendamento_id"), "origem": reg.get("origem"),
     }

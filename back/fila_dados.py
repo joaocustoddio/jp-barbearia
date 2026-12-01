@@ -79,6 +79,14 @@ def periodo_vigente(conn, hoje):
     return {"inicio": linha["inicio"], "fim": linha["fim"]} if linha else None
 
 
+def proximos_dias_de_fila(conn, desde, dias=60):
+    """As datas de fila a partir de `desde` (até `dias` à frente), sem dia fechado."""
+    from datetime import date, timedelta
+    from validacoes import dia_fechado
+    ate = (date.fromisoformat(desde) + timedelta(days=dias)).isoformat()
+    return sorted(d for d in dias_de_fila(conn, desde, ate) if not dia_fechado(d)[0])
+
+
 def listar_periodos(conn):
     linhas = conn.execute(
         "SELECT id, inicio, fim FROM periodos_fila ORDER BY inicio"
@@ -226,7 +234,7 @@ def inserir_lugar(conn, *, data, nome, telefone, servico_id, duracao_min, barbei
 
 _SELECT_LUGAR = """
     SELECT fila.id, fila.data, fila.status, fila.barbeiro_id, fila.atendido_por,
-           fila.chamado_em, fila.duracao_min, fila.nome, fila.telefone, fila.servico_id,
+           fila.chamado_em, fila.confirmou_em, fila.duracao_min, fila.nome, fila.telefone, fila.servico_id,
            fila.entrou_em, fila.agendamento_id, fila.origem,
            servicos.nome AS servico, b1.nome AS barbeiro_nome, b2.nome AS atendido_por_nome
     FROM fila
@@ -251,6 +259,12 @@ def lugares_do_dia(conn, data):
     return [dict(l) for l in conn.execute(
         _SELECT_LUGAR + " WHERE fila.data = %s ORDER BY fila.id", (data,)
     ).fetchall()]
+
+
+def marcar_indo(conn, lugar_id):
+    """O cliente chamado avisou que está indo."""
+    conn.execute("UPDATE fila SET confirmou_em = now() WHERE id = %s AND status = 'chamado'", (lugar_id,))
+    conn.commit()
 
 
 def mudar_status(conn, lugar_id, acao, barbeiro_id=None, agendamento_id=None):

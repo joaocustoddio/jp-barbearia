@@ -462,6 +462,42 @@ def test_recuperar_tem_teto_geral_contra_varredura(cliente, ambiente, monkeypatc
     assert codigos[-1] == 429
 
 
+def test_hoje_traz_os_proximos_dias_de_fila(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(fila_dados, "dia_de_fila", lambda c, d: False)
+    monkeypatch.setattr(fila_dados, "proximos_dias_de_fila", lambda c, desde: ["2026-12-22", "2026-12-29"])
+    assert json.loads(cliente.get("/api/fila/hoje").data)["dias_fila"] == ["2026-12-22", "2026-12-29"]
+
+
+def test_proximos_dias_de_fila_pula_dia_fechado(monkeypatch):
+    # 27/12/2026 é domingo: mesmo dentro de um período, não é dia de fila.
+    monkeypatch.setattr(fila_dados, "dias_de_fila",
+                        lambda c, i, f: {"2026-12-22", "2026-12-27", "2026-12-29"})
+    assert fila_dados.proximos_dias_de_fila(None, "2026-12-01") == ["2026-12-22", "2026-12-29"]
+
+
+def test_estou_indo_marca_o_lugar_chamado(cliente, ambiente, monkeypatch):
+    marcados = []
+    monkeypatch.setattr(fila_dados, "buscar_por_token", lambda c, t: registro(status="chamado"))
+    monkeypatch.setattr(fila_dados, "marcar_indo", lambda c, lugar_id: marcados.append(lugar_id))
+    assert cliente.post("/api/fila/tok/indo").status_code == 200
+    assert marcados == [2]
+
+
+def test_estou_indo_so_vale_para_chamado(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(fila_dados, "buscar_por_token", lambda c, t: registro(status="aguardando"))
+    monkeypatch.setattr(fila_dados, "marcar_indo", lambda c, lugar_id: None)
+    assert cliente.post("/api/fila/tok/indo").status_code == 409
+    monkeypatch.setattr(fila_dados, "buscar_por_token", lambda c, t: None)
+    assert cliente.post("/api/fila/tok/indo").status_code == 404
+
+
+def test_painel_mostra_quem_esta_indo(cliente, painel):
+    painel["adicionar"](1, status="chamado", atendido_por=1)
+    painel["regs"][1]["confirmou_em"] = datetime(2026, 12, 22, 10, 2, tzinfo=timezone.utc)
+    lugar = json.loads(cliente.get("/api/admin/fila", headers=cabecalho()).data)["lugares"][0]
+    assert lugar["confirmou_em"].startswith("2026-12-22T10:02")
+
+
 def test_sair_token_inexistente(cliente, ambiente, monkeypatch):
     monkeypatch.setattr(fila_dados, "buscar_por_token", lambda c, t: None)
     assert cliente.post("/api/fila/abc/sair").status_code == 404

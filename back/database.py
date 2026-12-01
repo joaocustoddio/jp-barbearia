@@ -459,6 +459,8 @@ def init_db():
             agendamento_id INTEGER REFERENCES agendamentos (id)
         )
     """)
+    # Quando o cliente tocou em "Estou indo" depois de chamado (aparece no painel).
+    cur.execute("ALTER TABLE fila ADD COLUMN IF NOT EXISTS confirmou_em TIMESTAMPTZ")
     cur.execute("CREATE INDEX IF NOT EXISTS ix_fila_data_status ON fila (data, status)")
     # Um lugar ativo por telefone por dia: a última defesa contra o clique duplo.
     cur.execute("""
