@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<!-- Página só de teste: a moldura comum e o alerta, sem conteúdo de página. -->
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="../../style.css" />
+  <link rel="stylesheet" href="../../tema.css" />
+</head>
+<body class="tema-novo">
+  <main id="conteudo" class="pagina-conteudo"><h1>Teste</h1></main>
+  <script src="../../api.js"></script>
+  <script src="../../layout.js"></script>
+  <script src="../../alerta.js"></script>
+  <script>
+    montarLayout(new URLSearchParams(location.search).get("pagina") || "inicio");
+    mostrarAlertaFila();
+  </script>
+</body>
+</html>
