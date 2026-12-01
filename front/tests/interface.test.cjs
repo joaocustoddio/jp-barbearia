@@ -271,6 +271,60 @@ test('agendar: tem a moldura nova e o atalho para Meus horários', async t => {
   assert.equal(await page.getByRole('link', {name: 'Ver meus horários'}).getAttribute('href'), 'meus.html');
 });
 
+// ---------------------------------------------------------------- Meus horários
+
+const MEUS = [{id: 31, data: '2099-12-03', hora: '10:00:00', servico_nome: 'Degradê', barbeiro_nome: 'Rian'},
+  {id: 32, data: '2099-12-10', hora: '15:30', servico_nome: 'Barba', barbeiro_nome: 'JP'}];
+
+async function buscarMeus(page, telefone = '11988887777') {
+  await page.locator('#meus-telefone').fill(telefone);
+  await page.getByRole('button', {name: 'Ver meus horários'}).click();
+}
+
+test('meus: busca e lista', async t => {
+  const {page, requisicoes} = await pagina(t, 'meus.html', {'GET /api/fila/hoje': semPeriodo,
+    'GET /api/agendamentos/consultar': MEUS});
+  await buscarMeus(page);
+  await page.getByText('03/12/2099 às 10:00').waitFor();
+  await page.getByText('Degradê · Rian').waitFor();
+  await page.getByText('10/12/2099 às 15:30').waitFor();
+  const get = requisicoes.find(r => r.url.pathname === '/api/agendamentos/consultar');
+  assert.equal(get.url.searchParams.get('telefone'), '11988887777');
+  const nav = page.getByRole('navigation', {name: 'Navegação'});
+  assert.equal(await nav.getByRole('link', {name: 'Meus horários'}).getAttribute('aria-current'), 'page');
+  await foto(page, 'meus.png');
+});
+
+test('meus: cancelar pede confirmação na página e chama a rota', async t => {
+  const {page, requisicoes} = await pagina(t, 'meus.html', {'GET /api/fila/hoje': semPeriodo,
+    'GET /api/agendamentos/consultar': MEUS, 'POST /api/agendamentos/cancelar': {mensagem: 'ok'}});
+  let abriuJanela = false;
+  page.on('dialog', d => { abriuJanela = true; d.dismiss(); });
+  await buscarMeus(page);
+  const item = page.locator('.canc-item', {hasText: '03/12/2099'});
+  await item.getByRole('button', {name: 'Cancelar'}).click();
+  assert.equal(requisicoes.filter(r => r.method === 'POST').length, 0, 'primeiro toque só pede confirmação');
+  await item.getByRole('button', {name: 'Sim, cancelar'}).click();
+  await item.getByText('Cancelado').waitFor();
+  const post = requisicoes.find(r => r.url.pathname === '/api/agendamentos/cancelar');
+  assert.deepEqual(post.body, {agendamento_id: 31, telefone: '11988887777'});
+  assert.equal(abriuJanela, false, 'sem janela do navegador');
+});
+
+test('meus: telefone sem agendamento mostra a mensagem', async t => {
+  const {page} = await pagina(t, 'meus.html', {'GET /api/fila/hoje': semPeriodo,
+    'GET /api/agendamentos/consultar': []});
+  await buscarMeus(page);
+  await page.getByText('Nenhum agendamento futuro para esse WhatsApp.').waitFor();
+});
+
+test('meus: telefone inválido não consulta', async t => {
+  const {page, requisicoes} = await pagina(t, 'meus.html', {'GET /api/fila/hoje': semPeriodo});
+  await buscarMeus(page, '1199');
+  await page.getByText('Digite o WhatsApp com DDD.').waitFor();
+  assert.equal(requisicoes.filter(r => r.url.pathname === '/api/agendamentos/consultar').length, 0);
+});
+
 test('início: API fora mostra Tentar de novo', async t => {
   let falhar = true;
   const {page} = await pagina(t, 'index.html', apiInicio({
