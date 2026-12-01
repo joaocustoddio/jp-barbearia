@@ -2,9 +2,10 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>JP Barbearia — Agendamento</title>
-  <link rel="stylesheet" href="style.css?v=17" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Agendar — JP Barbearia</title>
+  <link rel="stylesheet" href="style.css?v=18" />
+  <link rel="stylesheet" href="tema.css?v=2" />
   <link rel="icon" type="image/png" href="img/favicon.PNG">
 
   <!-- App instalável (PWA): ícone na tela do celular e abertura em tela cheia -->
@@ -14,41 +15,25 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="JP Barbearia" />
-  <!-- Pixel da Meta. Fica no <head>, como a Meta recomenda, pra o PageView
-       sair antes de a pessoa poder sair da página.
-       O arquivo se chama medicao.js e não pixel.js de propósito: bloqueador
-       derruba por nome. A linha seguinte garante que a função exista mesmo
-       assim — sem ela, um bloqueador quebraria o agendamento. -->
+  <!-- Pixel da Meta (ver index.html). Sem ele o agendamento segue funcionando. -->
   <script src="medicao.js?v=3"></script>
   <script>window.pixel = window.pixel || function () {};</script>
 </head>
-<body>
-
-  <div class="page">
-
-    <header class="topbar">
-      <div class="brand">
-        <div class="avatar">JP</div>
-        <div class="brand-text">
-          <h1>JP Barbearia</h1>
-          <p class="tagline">Agendamento online</p>
-        </div>
-      </div>
-      <div class="topbar-links">
-        <a href="#" class="admin-link" id="link-cancelar">Meus agendamentos</a>
-        <a href="admin.html" class="admin-link" id="link-admin">Área do barbeiro</a>
-      </div>
-    </header>
-
+<body class="tema-novo">
+  <main class="pagina-conteudo">
+    <p class="olho" style="margin-top:18px">Agendar</p>
     <nav class="stepper" id="stepper" aria-label="Etapas do agendamento"></nav>
-
-    <main class="step-content" id="step-content"></main>
-
-  </div>
+    <div class="step-content" id="step-content"></div>
+    <p class="texto-suave" style="margin-top:20px">Já marcou? <a href="meus.html">Ver meus horários</a></p>
+  </main>
 
   <script src="mockData.js?v=7"></script>
   <script src="api.js?v=39"></script>
-  <script src="script.js?v=31"></script>
+  <script src="origem.js?v=1"></script>
+  <script src="layout.js?v=1"></script>
+  <script src="alerta.js?v=1"></script>
+  <script src="catalogo.js?v=1"></script>
+  <script src="script.js?v=32"></script>
 
   <!-- Registra o service worker (habilita instalar como app e uso offline) -->
   <script>

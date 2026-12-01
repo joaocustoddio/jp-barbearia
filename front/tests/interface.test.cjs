@@ -198,6 +198,79 @@ test('início: no dia de fila o serviço leva para a fila', async t => {
   assert.equal(await page.locator('.servico-item', {hasText: 'Barba'}).first().getAttribute('href'), 'fila.html');
 });
 
+// ---------------------------------------------------------------- Agendar
+
+const capturarPixel = `window.__pixel = [];
+  Object.defineProperty(window, 'pixel', {configurable: false,
+    get() { return (nome, dados) => window.__pixel.push(nome); }, set() {}});`;
+
+function apiAgendar(extra = {}) {
+  const diasComVaga = (req, u) => {
+    const inicio = new Date(u.searchParams.get('inicio') + 'T12:00:00');
+    const dias = {};
+    for (let i = 0; i < Number(u.searchParams.get('dias')); i++) {
+      const d = new Date(inicio); d.setDate(inicio.getDate() + i);
+      dias[d.toISOString().slice(0, 10)] = {horarios_disponiveis: ['10:00', '11:00']};
+    }
+    return {barbeiro_id: 2, dias};
+  };
+  return {...apiInicio(), 'GET /api/horarios-disponiveis-periodo': diasComVaga,
+    'GET /api/horarios-disponiveis': {horarios_disponiveis: ['10:00', '11:00']},
+    'POST /api/agendamentos': {agendamento_id: 77, preco: 60}, ...extra};
+}
+
+test('agendar: do Início ao fim manda o mesmo corpo de hoje', async t => {
+  const {page, requisicoes} = await pagina(t, 'index.html?utm_source=meta&utm_campaign=natal', apiAgendar(),
+    capturarPixel);
+  await page.locator('.servico-item', {hasText: 'Corte + Barba'}).click();
+  await page.waitForURL(/agendar\.html\?servico=5$/);
+  await page.locator('.card-opcao', {hasText: 'Rian'}).first().click();
+  await foto(page, 'agendar-data.png');
+  await page.getByRole('button', {name: 'Ver horários disponíveis'}).click();
+  await page.getByRole('button', {name: '10:00', exact: true}).click();
+  await foto(page, 'agendar-dados.png');
+  await page.locator('#input-nome').fill('Ana Teste');
+  await page.locator('#input-telefone').fill('11988887777');
+  await page.getByRole('button', {name: 'Confirmar agendamento'}).click();
+  await page.getByText('Agendamento confirmado').first().waitFor();
+  const post = requisicoes.find(r => r.method === 'POST' && r.url.pathname === '/api/agendamentos');
+  assert.deepEqual(Object.keys(post.body).sort(),
+    ['barbeiro_id', 'campanha', 'data', 'email', 'hora', 'nome_cliente', 'origem', 'servico_id', 'telefone']);
+  assert.equal(post.body.servico_id, 5);
+  assert.equal(post.body.barbeiro_id, 2);
+  assert.equal(post.body.hora, '10:00');
+  assert.equal(post.body.origem, 'meta');
+  assert.equal(post.body.campanha, 'natal');
+  assert.deepEqual(await page.evaluate(() => window.__pixel.filter(n => n !== 'PageView')),
+    ['ViewContent', 'InitiateCheckout', 'Schedule']);
+});
+
+test('agendar: ?servico= já vem escolhido', async t => {
+  const {page} = await pagina(t, 'agendar.html?servico=4', apiAgendar());
+  await page.getByText('Para o serviço de Barba', {exact: false}).first().waitFor().catch(() => {});
+  await page.locator('.card-opcao', {hasText: 'Rian'}).first().waitFor();
+  assert.equal(await page.evaluate(() => state.servico && state.servico.nome), 'Barba');
+});
+
+test('agendar: filtro no passo 1', async t => {
+  const {page} = await pagina(t, 'agendar.html', apiAgendar());
+  const cards = page.locator('#step-content .card-opcao');
+  await cards.first().waitFor();
+  assert.equal(await cards.count(), SERVICOS.length);
+  await page.getByRole('button', {name: 'Combos'}).click();
+  assert.equal(await cards.count(), 1);
+  await cards.filter({hasText: 'Corte + Barba'}).waitFor();
+  await foto(page, 'agendar-servico.png');
+});
+
+test('agendar: tem a moldura nova e o atalho para Meus horários', async t => {
+  const {page} = await pagina(t, 'agendar.html', apiAgendar());
+  await page.locator('#step-content .card-opcao').first().waitFor();
+  const nav = page.getByRole('navigation', {name: 'Navegação'});
+  assert.equal(await nav.getByRole('link', {name: 'Agendar'}).getAttribute('aria-current'), 'page');
+  assert.equal(await page.getByRole('link', {name: 'Ver meus horários'}).getAttribute('href'), 'meus.html');
+});
+
 test('início: API fora mostra Tentar de novo', async t => {
   let falhar = true;
   const {page} = await pagina(t, 'index.html', apiInicio({

@@ -28,44 +28,7 @@ const ICONES = {
   vazio: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`
 };
 
-/* =====================================================
-   DE ONDE VEIO O CLIENTE
-
-   O anúncio manda pra cá com ?utm_source=meta&utm_campaign=novembro.
-   A pessoa chega, navega, e só agenda minutos depois — às vezes no dia
-   seguinte. Por isso a origem é guardada no aparelho e enviada junto com o
-   agendamento, em vez de lida da URL na hora de confirmar (ali ela já se
-   perdeu, porque o site troca de passo sem recarregar).
-
-   Janela de 30 dias e sempre o ÚLTIMO clique: é o mesmo critério que as
-   plataformas de anúncio usam, então o número do painel conversa com o delas.
-   ===================================================== */
-const CHAVE_ORIGEM = "origem_visita";
-const DIAS_ORIGEM = 30;
-
-function guardarOrigem() {
-  try {
-    const url = new URLSearchParams(location.search);
-    const fonte = (url.get("utm_source") || "").trim().slice(0, 40);
-    if (!fonte) return;                       // visita direta não apaga a origem anterior
-    localStorage.setItem(CHAVE_ORIGEM, JSON.stringify({
-      origem: fonte,
-      campanha: (url.get("utm_campaign") || "").trim().slice(0, 60),
-      em: Date.now(),
-    }));
-  } catch (_) { /* navegador sem storage: segue sem medir */ }
-}
-
-function origemDaVisita() {
-  try {
-    const salvo = JSON.parse(localStorage.getItem(CHAVE_ORIGEM));
-    if (!salvo || !salvo.origem) return {};
-    if (Date.now() - salvo.em > DIAS_ORIGEM * 86400000) return {};
-    return { origem: salvo.origem, campanha: salvo.campanha || "" };
-  } catch (_) { return {}; }
-}
-
-guardarOrigem();
+/* A origem do anúncio (guardarOrigem / origemDaVisita) mora no origem.js. */
 
 /* -------------------- Descrições auxiliares (a API não guarda descrição) -------------------- */
 const DESCRICOES_SERVICO = {
@@ -211,49 +174,58 @@ function mostrarErro(container, mensagem, aoTentarNovamente) {
 async function renderPassoServico() {
   elConteudo.innerHTML = cabecalhoPasso("Escolha o serviço", "Selecione o que você deseja hoje");
 
+  const filtro = document.createElement("div");
+  filtro.className = "filtro-chips";
+  filtro.setAttribute("role", "group");
+  filtro.setAttribute("aria-label", "Filtrar serviços");
   const lista = document.createElement("div");
   lista.className = "lista-cards";
   mostrarCarregando(lista);
+  elConteudo.appendChild(filtro);
   elConteudo.appendChild(lista);
 
   try {
     const servicos = await carregarServicos();
-    lista.innerHTML = "";
-
-    servicos.forEach((s) => {
-      const card = document.createElement("button");
-      card.className = "card-opcao";
-      const icone = s.imagem
-        ? `<div class="card-icone card-icone-foto"><img src="img/${s.imagem}" alt="${s.nome}" loading="lazy"></div>`
-        : `<div class="card-icone">${ICONES.tesoura}</div>`;
-      card.innerHTML = `
-        ${icone}
-        <div class="card-corpo">
-          <div class="card-titulo-linha">
-            <span class="card-nome">${s.nome}</span>
+    montarFiltroServicos(filtro, servicos, (visiveis) => {
+      lista.innerHTML = "";
+      visiveis.forEach((s) => {
+        const card = document.createElement("button");
+        card.className = "card-opcao";
+        const icone = s.imagem
+          ? `<div class="card-icone card-icone-foto"><img src="img/${s.imagem}" alt="${s.nome}" loading="lazy"></div>`
+          : `<div class="card-icone">${ICONES.tesoura}</div>`;
+        card.innerHTML = `
+          ${icone}
+          <div class="card-corpo">
+            <div class="card-titulo-linha">
+              <span class="card-nome">${s.nome}</span>
+            </div>
+            <div class="card-meta">${ICONES.relogio} ${s.duracao_min} min</div>
+            <div class="card-desc">${descricaoServico(s.nome)}</div>
           </div>
-          <div class="card-meta">${ICONES.relogio} ${s.duracao_min} min</div>
-          <div class="card-desc">${descricaoServico(s.nome)}</div>
-        </div>
-        <div class="card-direita">
-          <span class="card-preco">R$ ${s.preco.toFixed(2).replace(".", ",")}</span>
-          <span class="card-seta">${ICONES.seta}</span>
-        </div>
-      `;
-      card.addEventListener("click", () => {
-        state.servico = s;
-        pixel("ViewContent", {
-          content_name: s.nome, content_type: "product",
-          value: Number(s.preco) || 0, currency: "BRL",
-        });
-        avancarPara(1);
+          <div class="card-direita">
+            <span class="card-preco">R$ ${s.preco.toFixed(2).replace(".", ",")}</span>
+            <span class="card-seta">${ICONES.seta}</span>
+          </div>
+        `;
+        card.addEventListener("click", () => escolherServico(s));
+        lista.appendChild(card);
       });
-      lista.appendChild(card);
     });
   } catch (erro) {
     lista.innerHTML = "";
     mostrarErro(elConteudo, erro.message);
   }
+}
+
+
+function escolherServico(s) {
+  state.servico = s;
+  pixel("ViewContent", {
+    content_name: s.nome, content_type: "product",
+    value: Number(s.preco) || 0, currency: "BRL",
+  });
+  avancarPara(1);
 }
 
 
@@ -1125,19 +1097,27 @@ function renderListaCancelar(ags, telefone) {
 /* =====================================================
    START
    ===================================================== */
-document.getElementById("link-cancelar").addEventListener("click", (e) => {
-  e.preventDefault();
-  abrirCancelamento();
-});
-renderTudo();
+montarLayout("agendar");
+
+// Vindo do Início com o serviço escolhido (agendar.html?servico=ID): já começa
+// no passo do barbeiro. Serviço que não existe mais: começa do passo 1.
+(async function iniciarAgendar() {
+  const id = Number(new URLSearchParams(location.search).get("servico"));
+  if (id) {
+    try {
+      const escolhido = (await carregarServicos()).find((s) => s.id === id);
+      if (escolhido) { escolherServico(escolhido); return; }
+    } catch (_) { /* sem catálogo: o passo 1 mostra o erro */ }
+  }
+  renderTudo();
+})();
 
 // Dia de fila (fim de ano): avisa no topo e leva pra fila. Se a consulta
 // falhar, o site segue como sempre — o aviso é um atalho, não uma trava.
 API.fila.hoje().then((r) => {
+  mostrarAlertaFila(r || { periodo: null });
   if (!r || !r.dia_de_fila) return;
-  const topo = document.querySelector(".topbar");
-  if (!topo) return;
-  topo.insertAdjacentHTML("afterend",
+  elStepper.insertAdjacentHTML("beforebegin",
     '<a class="banner-fila" href="fila.html">Hoje é por ordem de chegada. '
     + '<strong>Entrar na fila</strong></a>');
 }).catch(() => {});
