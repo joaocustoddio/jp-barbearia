@@ -102,12 +102,14 @@ def fila_de_hoje():
         # Fora do dia (ou loja fechada): diz quando a fila volta a funcionar.
         amanha = (data_hoje() + timedelta(days=1)).isoformat()
         proximo = fila_dados.proximo_dia_de_fila(conn, amanha)
+        periodo = fila_dados.periodo_vigente(conn, hoje)
         conn.close()
         return jsonify({"dia_de_fila": False, "fechado_hoje": bool(em_fila and fechado),
-                        "proximo_dia_de_fila": proximo, "barbeiros": [],
+                        "proximo_dia_de_fila": proximo, "periodo": periodo, "barbeiros": [],
                         "qualquer_um": {"aberta": False, "motivo": "Fila fechada",
                                         "esperando": 0, "espera_min": None}})
     dia = fila_dados.carregar_dia(conn, hoje, _agora_min())
+    periodo = fila_dados.periodo_vigente(conn, hoje)
     conn.close()
 
     trabalhando = {b.id for b in dia.barbeiros}
@@ -135,6 +137,7 @@ def fila_de_hoje():
     ainda_vai_abrir = [b.abertura for b in dia.barbeiros if dia.agora_min < b.abertura]
     return jsonify({
         "dia_de_fila": True,
+        "periodo": periodo,
         "barbeiros": barbeiros,
         "abre_as": (min_para_hhmm(min(ainda_vai_abrir))
                     if ainda_vai_abrir and not dia.abertos_agora else None),
@@ -218,6 +221,27 @@ def entrar_na_fila():
 
 def _iso(valor):
     return valor.isoformat() if hasattr(valor, "isoformat") else valor
+
+
+@app.route("/api/fila/recuperar", methods=["POST"])
+@limiter.limit("5 per minute", key_func=_chave_telefone)
+def recuperar_lugar():
+    """Quem perdeu a página da fila acha o lugar de novo pelo WhatsApp.
+    Mesmo nível de segurança do "Meus agendamentos": quem sabe o número vê a vez."""
+    dados = request.get_json(silent=True)
+    telefone = dados.get("telefone") if isinstance(dados, dict) else None
+    if not isinstance(telefone, str) or not telefone.strip():
+        return jsonify({"erro": "Informe o WhatsApp."}), 400
+    valido, erro = validar_telefone(telefone)
+    if not valido:
+        return jsonify({"erro": erro}), 400
+    conn = get_connection()
+    token = fila_dados.token_ativo_por_telefone(conn, data_hoje().isoformat(),
+                                                re.sub(r"\D", "", telefone))
+    conn.close()
+    if not token:
+        return jsonify({"erro": "Não achamos esse WhatsApp na fila de hoje."}), 404
+    return jsonify({"token": token})
 
 
 @app.route("/api/fila/<token>", methods=["GET"])

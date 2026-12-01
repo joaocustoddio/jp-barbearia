@@ -71,6 +71,14 @@ def proximo_dia_de_fila(conn, desde):
     return None
 
 
+def periodo_vigente(conn, hoje):
+    """{inicio, fim} do período em andamento ou, se não houver, do próximo. None se nenhum."""
+    linha = conn.execute(
+        "SELECT inicio, fim FROM periodos_fila WHERE fim >= %s ORDER BY inicio LIMIT 1", (hoje,)
+    ).fetchone()
+    return {"inicio": linha["inicio"], "fim": linha["fim"]} if linha else None
+
+
 def listar_periodos(conn):
     linhas = conn.execute(
         "SELECT id, inicio, fim FROM periodos_fila ORDER BY inicio"
@@ -184,6 +192,16 @@ def telefone_na_fila(conn, data, telefone):
              AND status IN ('aguardando', 'chamado') LIMIT 1""",
         (data, telefone)
     ).fetchone())
+
+
+def token_ativo_por_telefone(conn, data, telefone):
+    """Token do lugar ativo (aguardando/chamado) desse telefone no dia, ou None."""
+    linha = conn.execute(
+        """SELECT token FROM fila WHERE data = %s AND telefone = %s
+             AND status IN ('aguardando', 'chamado') ORDER BY id DESC LIMIT 1""",
+        (data, telefone)
+    ).fetchone()
+    return linha["token"] if linha else None
 
 
 def eh_telefone_generico(conn, telefone):

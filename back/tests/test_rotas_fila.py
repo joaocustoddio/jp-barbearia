@@ -156,6 +156,47 @@ def test_hoje_domingo_dentro_do_periodo(cliente, ambiente, monkeypatch):
     assert corpo["proximo_dia_de_fila"] == "2026-12-28"
 
 
+PERIODO = {"inicio": "2026-12-21", "fim": "2026-12-31"}
+
+
+def test_hoje_traz_periodo_fora_do_dia(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(fila_dados, "dia_de_fila", lambda c, d: False)
+    monkeypatch.setattr(fila_dados, "periodo_vigente", lambda c, hoje: PERIODO)
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    assert corpo["periodo"] == PERIODO
+
+
+def test_hoje_traz_periodo_no_dia_de_fila(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(fila_dados, "periodo_vigente", lambda c, hoje: PERIODO)
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    assert corpo["dia_de_fila"] is True
+    assert corpo["periodo"] == PERIODO
+
+
+def test_hoje_sem_periodo(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(fila_dados, "dia_de_fila", lambda c, d: False)
+    monkeypatch.setattr(fila_dados, "periodo_vigente", lambda c, hoje: None)
+    assert json.loads(cliente.get("/api/fila/hoje").data)["periodo"] is None
+
+
+def test_periodo_vigente_pega_o_que_ainda_nao_acabou():
+    class C:
+        def __init__(self):
+            self.sql = None
+
+        def execute(self, sql, params=None):
+            self.sql, self.params = " ".join(sql.split()).lower(), params
+
+            class R:
+                def fetchone(self_inner):
+                    return {"inicio": "2026-12-21", "fim": "2026-12-31"}
+            return R()
+    c = C()
+    assert fila_dados.periodo_vigente(c, "2026-12-01") == PERIODO
+    assert "fim >= %s" in c.sql and "order by inicio" in c.sql
+    assert c.params == ("2026-12-01",)
+
+
 def test_hoje_barbeiro_de_folga(cliente, ambiente):
     ambiente["dia"] = dia(barbeiros=[barbeiro(1)])
     corpo = json.loads(cliente.get("/api/fila/hoje").data)
@@ -358,6 +399,59 @@ def test_limite_da_situacao_segura_um_lugar_abusando(cliente, ambiente, monkeypa
 def test_limite_de_entrada_e_por_telefone(cliente, ambiente, limite_ligado):
     codigos = [entrar(cliente, telefone=f"119888877{i:02d}")[0] for i in range(8)]
     assert 429 not in codigos
+
+
+def recuperar(cliente, telefone):
+    r = cliente.post("/api/fila/recuperar", json={"telefone": telefone})
+    return r.status_code, json.loads(r.data)
+
+
+def test_recuperar_com_mascara(cliente, ambiente, monkeypatch):
+    vistos = []
+
+    def achar(c, data, tel):
+        vistos.append((data, tel))
+        return "tok-da-ana"
+    monkeypatch.setattr(fila_dados, "token_ativo_por_telefone", achar)
+    status, corpo = recuperar(cliente, "(11) 98888-7777")
+    assert status == 200
+    assert corpo == {"token": "tok-da-ana"}
+    assert vistos == [(HOJE.isoformat(), TEL)]
+
+
+def test_recuperar_sem_lugar_404(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(fila_dados, "token_ativo_por_telefone", lambda c, d, t: None)
+    status, corpo = recuperar(cliente, TEL)
+    assert status == 404
+    assert corpo["erro"] == "Não achamos esse WhatsApp na fila de hoje."
+
+
+def test_recuperar_telefone_invalido_400(cliente, ambiente):
+    assert recuperar(cliente, "12")[0] == 400
+    assert recuperar(cliente, "")[0] == 400
+
+
+def test_token_ativo_so_aguardando_ou_chamado_de_hoje():
+    class C:
+        def execute(self, sql, params=None):
+            self.sql, self.params = " ".join(sql.split()).lower(), params
+
+            class R:
+                def fetchone(self_inner):
+                    return {"token": "t1"}
+            return R()
+    c = C()
+    assert fila_dados.token_ativo_por_telefone(c, "2026-12-21", TEL) == "t1"
+    assert "status in ('aguardando', 'chamado')" in c.sql
+    assert c.params == ("2026-12-21", TEL)
+
+
+def test_recuperar_limite_e_por_telefone(cliente, ambiente, monkeypatch, limite_ligado):
+    monkeypatch.setattr(fila_dados, "token_ativo_por_telefone", lambda c, d, t: None)
+    codigos = [recuperar(cliente, f"119888877{i:02d}")[0] for i in range(8)]
+    assert 429 not in codigos
+    mesmos = [recuperar(cliente, TEL)[0] for _ in range(6)]
+    assert mesmos[-1] == 429
 
 
 def test_sair_token_inexistente(cliente, ambiente, monkeypatch):
