@@ -32,3 +32,6 @@ Thumbs.db
 .vscode/
 .idea/
 .claude/settings.local.json
+
+# Imagens das telas geradas pelos testes (TEST_SCREENSHOT_DIR=../docs/telas)
+docs/telas/

@@ -12,15 +12,26 @@
      agenda e horários precisam ser sempre dados frescos.
    ===================================================== */
 
-const CACHE = "jp-barbearia-v1";
+const CACHE = "jp-barbearia-v2";
 
 // O essencial pra tela abrir mesmo sem internet.
 const ARQUIVOS_BASE = [
   "./",
   "./index.html",
+  "./agendar.html",
+  "./meus.html",
+  "./fila.html",
   "./style.css",
+  "./tema.css",
   "./api.js",
+  "./origem.js",
+  "./layout.js",
+  "./alerta.js",
+  "./catalogo.js",
+  "./inicio.js",
   "./script.js",
+  "./meus.js",
+  "./fila.js",
   "./manifest.json",
   "./img/icon-192.png",
 ];
