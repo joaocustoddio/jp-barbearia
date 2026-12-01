@@ -170,7 +170,8 @@ test('fila: quem entra ganha um link próprio', async t => {
   await page.getByRole('button', {name:'Entrar na fila'}).click();
   await page.getByText('1º').waitFor();
   assert.match(page.url(), /fila\.html\?t=tok$/);
-  await page.getByRole('button', {name:'Copiar meu link'}).waitFor();
+  // O lugar se acha pelo WhatsApp: ninguém precisa copiar link.
+  assert.equal(await page.getByRole('button', {name:'Copiar meu link'}).count(), 0);
 });
 
 test('fila: link próprio abre o lugar em outro navegador', async t => {
@@ -194,10 +195,58 @@ test('fila: posição e espera de quem já está na fila', async t => {
   assert.equal(await page.getByText('Já vem vindo').count(), 0);
 });
 
-test('fila: perto mostra "Já vem vindo"', async t => {
+test('fila: Já vem vindo com 15 min', async t => {
   const {page} = await pagina(t, 'fila.html',
-    {'GET /api/fila/tok': situacao({posicao:3, a_frente:2, espera_min:20})}, comToken());
+    {'GET /api/fila/tok': situacao({posicao:5, a_frente:4, espera_min:15})}, comToken());
   await page.getByText('Já vem vindo').waitFor();
+});
+
+test('fila: sem Já vem vindo com 20 min', async t => {
+  const {page} = await pagina(t, 'fila.html',
+    {'GET /api/fila/tok': situacao({posicao:2, a_frente:1, espera_min:20})}, comToken());
+  await page.getByText('1 na sua frente · uns 20 min').waitFor();
+  assert.equal(await page.getByText('Já vem vindo').count(), 0);
+});
+
+test('fila: ache seu lugar pelo WhatsApp', async t => {
+  const {page, requisicoes} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': filaHoje, 'GET /api/servicos': servicos,
+    'POST /api/fila/recuperar': {token:'tok'}, 'GET /api/fila/tok': situacao(),
+  });
+  assert.equal(await page.locator('#fila-achar-telefone').isVisible(), false, 'fechado até tocar no link');
+  await page.getByRole('button', {name:'Já está na fila? Ache seu lugar'}).click();
+  await page.locator('#fila-achar-telefone').fill('(11) 98888-7777');
+  await page.getByRole('button', {name:'Achar meu lugar'}).click();
+  await page.getByText('4º').waitFor();
+  const post = requisicoes.find(r => r.url.pathname === '/api/fila/recuperar');
+  assert.deepEqual(post.body, {telefone:'(11) 98888-7777'});
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('fila_token'))).token, 'tok');
+});
+
+test('fila: ache seu lugar não encontrado', async t => {
+  const {page} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': filaHoje, 'GET /api/servicos': servicos,
+    'POST /api/fila/recuperar': {__status:404, json:{erro:'Não achamos esse WhatsApp na fila de hoje.'}},
+  });
+  await page.getByRole('button', {name:'Já está na fila? Ache seu lugar'}).click();
+  await page.locator('#fila-achar-telefone').fill('11988887777');
+  await page.getByRole('button', {name:'Achar meu lugar'}).click();
+  await page.getByText('Não achamos esse WhatsApp na fila de hoje.').waitFor();
+});
+
+test('fila: telefone repetido oferece Ver minha posição', async t => {
+  const {page, requisicoes} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': filaHoje, 'GET /api/servicos': servicos,
+    'POST /api/fila': {__status:409, json:{erro:'Esse telefone já está na fila. Abra o link que você recebeu ou saia da fila antes de entrar de novo.'}},
+    'POST /api/fila/recuperar': {token:'tok'}, 'GET /api/fila/tok': situacao(),
+  });
+  await page.locator('#fila-nome').fill('Ana');
+  await page.locator('#fila-telefone').fill('11988887777');
+  await page.getByRole('button', {name:'Entrar na fila'}).click();
+  await page.getByRole('button', {name:'Ver minha posição'}).click();
+  await page.getByText('4º').waitFor();
+  const post = requisicoes.find(r => r.url.pathname === '/api/fila/recuperar');
+  assert.deepEqual(post.body, {telefone:'11988887777'});
 });
 
 test('fila: chamado mostra "É sua vez!"', async t => {

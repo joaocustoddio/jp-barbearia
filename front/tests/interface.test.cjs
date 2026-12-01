@@ -325,6 +325,22 @@ test('meus: telefone inválido não consulta', async t => {
   assert.equal(requisicoes.filter(r => r.url.pathname === '/api/agendamentos/consultar').length, 0);
 });
 
+// ---------------------------------------------------------------- Fila (imagens para aprovação)
+
+test('fila: tela de entrar e tela de posição na moldura nova', async t => {
+  const hojeFila = {...filaDeHoje, barbeiros: BARBEIROS.map((b, i) => ({...b, aberta: i > 0,
+    motivo: i === 0 ? 'De folga hoje' : null, esperando: i, espera_min: i * 20}))};
+  const entrar = await pagina(t, 'fila.html', {'GET /api/fila/hoje': hojeFila, 'GET /api/servicos': SERVICOS});
+  await entrar.page.getByRole('button', {name: 'Já está na fila? Ache seu lugar'}).waitFor();
+  const nav = entrar.page.getByRole('navigation', {name: 'Navegação'});
+  assert.equal(await nav.getByRole('link', {name: 'Fila'}).getAttribute('aria-current'), 'page');
+  await foto(entrar.page, 'fila.png');
+  const naFila = await pagina(t, 'fila.html?t=tok', {'GET /api/fila/tok': {status: 'aguardando', posicao: 3,
+    a_frente: 2, espera_min: 15, barbeiro: 'Rian', servico: 'Degradê', chamado_em: null, tolerancia_min: 10}});
+  await naFila.page.getByText('Já vem vindo').waitFor();
+  await foto(naFila.page, 'fila-posicao.png');
+});
+
 test('início: API fora mostra Tentar de novo', async t => {
   let falhar = true;
   const {page} = await pagina(t, 'index.html', apiInicio({

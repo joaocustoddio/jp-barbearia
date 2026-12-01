@@ -7,6 +7,8 @@
 
 /* ---------- base das páginas ---------- */
 .tema-novo { min-height: 100vh; }
+/* hidden sempre esconde, mesmo em quem tem display próprio (ex.: .fila-form). */
+.tema-novo [hidden] { display: none !important; }
 .tema-novo :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .pagina-conteudo {
   max-width: 600px;
