@@ -192,6 +192,19 @@ Coisas que o sistema faz de propósito e podem parecer bug:
 - **Deu problema num dia de fila?** Apague o período em Dias de fila: a agenda normal volta na hora.
 - Detalhes em `docs/superpowers/specs/2026-11-27-fila-online-design.md`.
 
+### Ver o site do cliente sem banco (modo demonstração)
+
+```bash
+python ferramentas/demo.py                 # dia normal (fila de 21 a 31/12)
+python ferramentas/demo.py --dia-de-fila   # hoje é dia de fila
+```
+
+Abre em http://127.0.0.1:5000/index.html com **dados de exemplo, só na memória**:
+nada vai pro banco, pro Telegram, pro e-mail nem pra produção. Na fila, a posição
+anda sozinha (um lugar a cada 20 s) até "É sua vez!". O painel do barbeiro não
+funciona nesse modo (precisa de login). **Não rode `back/app.py` direto pra isso**:
+ele usa o `.env`, que aponta pro banco de produção.
+
 ### Textos do site e filtro de serviços
 
 - **Textos da página inicial** ("Como funciona", "Regras da casa", "Dúvidas") ficam direto no `front/index.html`.
