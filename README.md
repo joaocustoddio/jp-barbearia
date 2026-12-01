@@ -195,7 +195,7 @@ Coisas que o sistema faz de propósito e podem parecer bug:
 ### Ver o site do cliente sem banco (modo demonstração)
 
 ```bash
-python ferramentas/demo.py                 # dia normal (fila de 21 a 31/12)
+python ferramentas/demo.py                 # dia normal (fila em 22, 23, 24, 29 e 30/12)
 python ferramentas/demo.py --dia-de-fila   # hoje é dia de fila
 ```
 

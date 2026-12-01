@@ -1,7 +1,7 @@
 """
 Modo demonstração do site do cliente — pra ver e clicar na interface sem banco.
 
-    python ferramentas/demo.py                 dia normal (fila de 21 a 31/12)
+    python ferramentas/demo.py                 dia normal (fila em 22, 23, 24, 29 e 30/12)
     python ferramentas/demo.py --dia-de-fila   hoje é dia de fila
 
 Abre em http://127.0.0.1:5000 . Serve os arquivos de front/ e responde à API
@@ -56,7 +56,10 @@ HOJE = date.today()
 if DIA_DE_FILA:
     PERIODO = {"inicio": (HOJE - timedelta(days=1)).isoformat(), "fim": (HOJE + timedelta(days=5)).isoformat()}
 else:
-    PERIODO = {"inicio": f"{HOJE.year}-12-21", "fim": f"{HOJE.year}-12-31"}
+    PERIODO = {"inicio": f"{HOJE.year}-12-22", "fim": f"{HOJE.year}-12-30"}
+# Dias de fila confirmados pelo JP: 22, 23, 24, 29 e 30/12 (o resto é agendamento).
+DIAS_FILA = ([HOJE.isoformat()] if DIA_DE_FILA else
+             [f"{HOJE.year}-12-{d}" for d in ("22", "23", "24", "29", "30")])
 
 AGENDAMENTOS = [   # (telefone só dígitos) -> lista
     {"id": 900, "telefone": "11999998888", "data": (HOJE + timedelta(days=3)).isoformat(), "hora": "10:00",
@@ -77,7 +80,7 @@ def horario_do_dia(d):
 
 
 def eh_dia_de_fila(iso):
-    return PERIODO["inicio"] <= iso <= PERIODO["fim"] and horario_do_dia(date.fromisoformat(iso))
+    return iso in DIAS_FILA and horario_do_dia(date.fromisoformat(iso))
 
 
 def so_digitos(txt):
@@ -147,12 +150,12 @@ class Demo(SimpleHTTPRequestHandler):
         if p == "/api/fila/hoje":
             if not eh_dia_de_fila(HOJE.isoformat()):
                 return self._json({"dia_de_fila": False, "fechado_hoje": False,
-                                   "proximo_dia_de_fila": PERIODO["inicio"], "periodo": PERIODO,
+                                   "proximo_dia_de_fila": DIAS_FILA[0], "periodo": PERIODO, "dias_fila": DIAS_FILA,
                                    "barbeiros": [], "qualquer_um": {"aberta": False, "motivo": "Fila fechada",
                                                                     "esperando": 0, "espera_min": None}})
             barbeiros = [dict(b, aberta=b["id"] != 1, motivo="De folga hoje" if b["id"] == 1 else None,
                               esperando=b["id"], espera_min=b["id"] * 15) for b in BARBEIROS]
-            return self._json({"dia_de_fila": True, "periodo": PERIODO, "abre_as": None,
+            return self._json({"dia_de_fila": True, "periodo": PERIODO, "dias_fila": DIAS_FILA, "abre_as": None,
                                "barbeiros": barbeiros,
                                "qualquer_um": {"aberta": True, "motivo": None, "esperando": 2, "espera_min": 20}})
         if p == "/api/horarios-disponiveis-periodo":
@@ -218,6 +221,9 @@ class Demo(SimpleHTTPRequestHandler):
                 if l["telefone"] == tel and l["status"] == "aguardando":
                     return self._json({"token": token})
             return self._json({"erro": "Não achamos esse WhatsApp na fila de hoje."}, 404)
+        m = re.fullmatch(r"/api/fila/([\w-]+)/indo", p)
+        if m and m.group(1) in LUGARES:
+            return self._json({"mensagem": "Te esperamos!"})
         m = re.fullmatch(r"/api/fila/([\w-]+)/sair", p)
         if m and m.group(1) in LUGARES:
             LUGARES[m.group(1)]["status"] = "saiu"
