@@ -1933,7 +1933,12 @@ table.tabela .btn-mini {
 .painel-fila .pf-card-info span { color: var(--texto-suave); font-size: 13px; }
 .painel-fila .pf-tolerancia { color: var(--acento) !important; font-weight: 600; }
 .painel-fila .pf-atrasado { color: var(--erro) !important; font-weight: 700; }
-.painel-fila .pf-acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+.painel-fila .pf-acoes { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.painel-fila .pf-acoes .btn-mini { min-height: 36px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; }
+.painel-fila .pf-acoes .pf-quem { margin: 0; height: 36px; padding: 0 10px; font-size: 13px; border-radius: 999px; width: auto; }
+.painel-fila .pf-secundario { background: transparent; color: var(--acento); border-color: var(--acento); }
+.painel-fila .pf-acoes .pf-sair { background: transparent; color: var(--erro); border-color: transparent; padding: 0 8px; }
+.painel-fila .pf-acoes .pf-sair:hover { background: var(--erro-fundo); }
 .painel-fila .pf-principal { background: var(--acento); color: var(--acento-texto); border-color: var(--acento); }
 .painel-fila .pf-wa { background: #25D366; color: #06210f; border-color: #25D366; text-decoration: none; }
 .painel-fila .pf-finalizados { margin-top: 16px; color: var(--texto-suave); }

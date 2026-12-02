@@ -132,14 +132,14 @@ function acoesComBarbeiro(l, r, acoes, preferido) {
   if (!ids.length) return "";
   const padrao = ids.includes(preferido) ? preferido : ids[0];
   if (API.admin.papel() === "barbeiro") {
-    return acoes.map(([acao, rotulo]) =>
-      `<button class="btn-mini nav-btn" data-acao="${acao}" data-id="${l.id}" data-barbeiro="${padrao}">${rotulo}</button>`).join("");
+    return acoes.map(([acao, rotulo, estilo]) =>
+      `<button class="btn-mini nav-btn ${estilo}" data-acao="${acao}" data-id="${l.id}" data-barbeiro="${padrao}">${rotulo}</button>`).join("");
   }
   const opcoes = ids.map((id) =>
     `<option value="${id}"${id === padrao ? " selected" : ""}>${escapeHTML(nomeDoBarbeiro(r, id))}</option>`).join("");
   return `<select class="campo-input pf-quem" aria-label="Quem atende">${opcoes}</select>`
-    + acoes.map(([acao, rotulo]) =>
-      `<button class="btn-mini nav-btn" data-acao="${acao}" data-id="${l.id}" data-escolhe="1">${rotulo}</button>`).join("");
+    + acoes.map(([acao, rotulo, estilo]) =>
+      `<button class="btn-mini nav-btn ${estilo}" data-acao="${acao}" data-id="${l.id}" data-escolhe="1">${rotulo}</button>`).join("");
 }
 
 function cartaoChamado(l, r) {
@@ -156,8 +156,8 @@ function cartaoChamado(l, r) {
         ${l.whatsapp ? `<a class="btn-mini nav-btn pf-wa" href="${escapeHTML(l.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
         ${trabalhandoHoje(r).includes(l.atendido_por)
           ? `<button class="btn-mini nav-btn pf-principal" data-acao="comecar" data-id="${l.id}">Começar</button>`
-          : acoesComBarbeiro(l, r, [["comecar", "Começar"]], null)}
-        <button class="btn-mini nav-btn" data-acao="nao-veio" data-id="${l.id}">Não veio</button>
+          : acoesComBarbeiro(l, r, [["comecar", "Começar", "pf-principal"]], null)}
+        <button class="btn-mini nav-btn pf-sair" data-acao="nao-veio" data-id="${l.id}">Não veio</button>
       </div>
     </div>`;
 }
@@ -180,8 +180,8 @@ function cartaoAguardando(l, r) {
           : (l.inicio_estimado ? `<span>Previsto ${escapeHTML(l.inicio_estimado)}</span>` : "")}
       </div>
       <div class="pf-acoes">
-        ${acoesComBarbeiro(l, r, [["chamar", "Chamar"], ["comecar", "Começar"]], l.barbeiro_id)}
-        <button class="btn-mini nav-btn" data-acao="remover" data-id="${l.id}">Remover</button>
+        ${acoesComBarbeiro(l, r, [["chamar", "Chamar", "pf-principal"], ["comecar", "Começar", "pf-secundario"]], l.barbeiro_id)}
+        <button class="btn-mini nav-btn pf-sair" data-acao="remover" data-id="${l.id}">Remover</button>
       </div>
     </div>`;
 }
