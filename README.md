@@ -192,7 +192,7 @@ Coisas que o sistema faz de propósito e podem parecer bug:
 - **Deu problema num dia de fila?** Apague o período em Dias de fila: a agenda normal volta na hora.
 - Detalhes em `docs/superpowers/specs/2026-11-27-fila-online-design.md`.
 
-### Ver o site do cliente sem banco (modo demonstração)
+### Ver o site e o painel sem banco (modo demonstração)
 
 ```bash
 python ferramentas/demo.py                 # dia normal (fila em 22, 23, 24, 29 e 30/12)
@@ -200,9 +200,12 @@ python ferramentas/demo.py --dia-de-fila   # hoje é dia de fila
 ```
 
 Abre em http://127.0.0.1:5000/index.html com **dados de exemplo, só na memória**:
-nada vai pro banco, pro Telegram, pro e-mail nem pra produção. Na fila, a posição
-anda sozinha (um lugar a cada 20 s) até "É sua vez!". O painel do barbeiro não
-funciona nesse modo (precisa de login). **Não rode `back/app.py` direto pra isso**:
+nada vai pro banco, pro Telegram, pro e-mail nem pra produção. O painel fica em
+http://127.0.0.1:5000/admin.html: usuário `dono`, `rian` ou `salao`, qualquer senha.
+A fila é uma só: o cliente entra pelo site, o barbeiro chama no painel e a página
+do cliente mostra "É sua vez!". No painel funcionam a Fila, a Agenda e o cartão
+Dias de fila (Gerenciar → Expediente); as outras abas abrem vazias.
+**Não rode `back/app.py` direto pra isso**:
 ele usa o `.env`, que aponta pro banco de produção.
 
 ### Textos do site e filtro de serviços
