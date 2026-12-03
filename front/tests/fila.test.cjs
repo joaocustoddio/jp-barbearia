@@ -395,13 +395,41 @@ test('painel fila: chamar próximo abre o WhatsApp', async t => {
     'POST /api/admin/fila/chamar-proximo': () => { estado.chamado = true;
       return {lugar: lugarFila({status:'chamado', atendido_por:2}), whatsapp: wa}; },
   }, comoAdmin('barbeiro'));
+  await page.context().route('https://wa.me/**', r => r.fulfill({body: 'whatsapp'}));
   await page.evaluate(() => renderFila());
-  await page.getByRole('button', {name:'Chamar próximo'}).click();
+  const [aba] = await Promise.all([page.waitForEvent('popup'),
+    page.getByRole('button', {name:'Chamar próximo'}).click()]);
+  await aba.waitForURL(wa);
   const link = page.getByRole('link', {name:'WhatsApp'});
   await link.waitFor();
   assert.equal(await link.getAttribute('href'), wa);
   const post = requisicoes.find(r => r.url.pathname === '/api/admin/fila/chamar-proximo');
   assert.deepEqual(post.body, {barbeiro_id:2});
+});
+
+test('painel fila: Chamar do cliente é verde e já abre o WhatsApp', async t => {
+  const wa = 'https://wa.me/5511988887777?text=Fala';
+  const {page} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': listagem([lugarFila({barbeiro_id:2})]),
+    'POST /api/admin/fila/5/chamar': {lugar: lugarFila({status:'chamado', atendido_por:2}), whatsapp: wa},
+  }, comoAdmin('barbeiro'));
+  await page.context().route('https://wa.me/**', r => r.fulfill({body: 'whatsapp'}));
+  await page.evaluate(() => renderFila());
+  const chamar = page.locator('.pf-card', {hasText:'Ana'}).getByRole('button', {name:'Chamar', exact:true});
+  assert.match(await chamar.getAttribute('class'), /pf-wa/);
+  const [aba] = await Promise.all([page.waitForEvent('popup'), chamar.click()]);
+  await aba.waitForURL(wa);
+});
+
+test('painel fila: sem telefone, a aba do WhatsApp fecha sozinha', async t => {
+  const {page} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': listagem([lugarFila({barbeiro_id:2})]),
+    'POST /api/admin/fila/5/chamar': {lugar: lugarFila({status:'chamado', atendido_por:2}), whatsapp: null},
+  }, comoAdmin('barbeiro'));
+  await page.evaluate(() => renderFila());
+  const [aba] = await Promise.all([page.waitForEvent('popup'),
+    page.locator('.pf-card', {hasText:'Ana'}).getByRole('button', {name:'Chamar', exact:true}).click()]);
+  await aba.waitForEvent('close');
 });
 
 test('painel fila: mostra quem avisou que está indo', async t => {
