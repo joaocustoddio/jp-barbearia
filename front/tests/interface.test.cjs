@@ -39,7 +39,8 @@ test('alerta: aparece antes do período com as datas', async t => {
   const inicio = dataISO(20), fim = dataISO(30);
   const {page} = await pagina(t, 'tests/fixtures/moldura.html', {'GET /api/fila/hoje': comPeriodo(inicio, fim)});
   const alerta = page.getByRole('dialog');
-  await alerta.getByText(`De ${ddmm(inicio)} a ${ddmm(fim)} não teremos horário marcado`).waitFor();
+  await alerta.getByText(`De ${ddmm(inicio)} a ${ddmm(fim)}, sem hora marcada`, {exact: false}).waitFor();
+  await alerta.getByText('Fila por ordem de chegada').waitFor();
   await foto(page, 'alerta.png');
 });
 
@@ -197,15 +198,15 @@ test('alerta: avisa dos preços de fim de ano até 30/12', async t => {
   const inicio = dataISO(20), fim = dataISO(30);
   const {page} = await pagina(t, 'tests/fixtures/moldura.html', {'GET /api/fila/hoje': comPeriodo(inicio, fim)});
   await page.getByRole('dialog').getByRole('heading', {name: 'Fim de ano na JP'}).waitFor();
-  assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-03')), 'De 14/12 a 30/12 os preços mudam. ');
-  assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-30')), 'De 14/12 a 30/12 os preços mudam. ');
+  assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-03')), 'De 14/12 a 30/12');
+  assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-30')), 'De 14/12 a 30/12');
   assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-31')), '');
 });
 
 test('alerta e início com os dias de fila soltos', async t => {
   const hoje = {...comPeriodo(dataISO(20), dataISO(30)), dias_fila: ['2099-12-22','2099-12-23','2099-12-24','2099-12-29','2099-12-30']};
   const {page} = await pagina(t, 'index.html', apiInicio({'GET /api/fila/hoje': hoje}));
-  await page.getByRole('dialog').getByText('Nos dias 22, 23, 24, 29 e 30/12 não teremos horário marcado', {exact: false}).waitFor();
+  await page.getByRole('dialog').getByText('Nos dias 22, 23, 24, 29 e 30/12, sem hora marcada', {exact: false}).waitFor();
   await page.getByRole('button', {name: 'Entendi'}).click();
   await page.getByText('Fila online: 22, 23, 24, 29 e 30/12').waitFor();
   await page.locator('#como-funciona').getByText('Nos dias de fila (22, 23, 24, 29 e 30/12)', {exact: false}).waitFor();
@@ -225,6 +226,8 @@ test('início: dia normal com período cadastrado avisa da fila', async t => {
     `localStorage.setItem('alerta-fila-${inicio}', '1');`);
   await page.getByText(`Fila online: de ${ddmm(inicio)} a ${ddmm(fim)}`).first().waitFor();
   await page.getByRole('link', {name: /Hora marcada/}).waitFor();
+  await page.getByRole('link', {name: /Fila de fim de ano/}).waitFor();
+  assert.equal(await page.getByRole('link', {name: /Fila agora/}).count(), 0);
 });
 
 test('início: dia de fila mostra Fila agora e apaga Hora marcada', async t => {
@@ -498,4 +501,37 @@ test('início: API fora mostra Tentar de novo', async t => {
   falhar = false;
   await tentar.click();
   await page.locator('.servico-item', {hasText: 'Degradê'}).waitFor();
+});
+
+// ---------------------------------------------------------------- revisão de 12/2026
+
+test('início: título da lista, ícone nos serviços sem foto e dúvida da fila', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio());
+  await page.getByRole('heading', {name: 'Escolha o serviço'}).waitFor();
+  await page.locator('.servico-item', {hasText: 'Sobrancelha'}).locator('.servico-icone').waitFor();
+  assert.equal(await page.locator('.servico-item', {hasText: 'Degradê'}).locator('.servico-icone').count(), 0);
+  assert.equal(await page.locator('details', {hasText: 'Como funciona a fila?'})
+    .getByText('o barbeiro te chama no WhatsApp', {exact: false}).count(), 1);
+});
+
+test('celular pequeno (360): resumo sem quebra e botões do tamanho do dedo', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio());
+  await page.setViewportSize({width: 360, height: 740});
+  await page.locator('.resumo-item b').first().waitFor();
+  await page.getByText('R$ 25,00').first().waitFor();
+  const cabem = await page.$$eval('.resumo-item b', (bs) => bs.map((b) =>
+    b.getBoundingClientRect().width <= b.parentElement.clientWidth && b.getClientRects().length === 1));
+  assert.ok(cabem.length === 3 && cabem.every(Boolean), JSON.stringify(cabem));
+  const chips = await page.$$eval('.filtro-chip', (cs) => cs.map((c) => c.getBoundingClientRect().height));
+  assert.ok(chips.every((h) => h >= 40), JSON.stringify(chips));
+});
+
+test('agendar no celular pequeno (360): as etapas cabem na tela', async t => {
+  const {page} = await pagina(t, 'agendar.html', apiInicio());
+  await page.setViewportSize({width: 360, height: 740});
+  await page.locator('.stepper .step').first().waitFor();
+  const m = await page.$eval('.stepper', (s) => ({rola: s.scrollWidth, cabe: s.clientWidth,
+    etapas: s.querySelectorAll('.step').length}));
+  assert.equal(m.etapas, 5);
+  assert.ok(m.rola <= m.cabe, JSON.stringify(m));
 });

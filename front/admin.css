@@ -1934,8 +1934,8 @@ table.tabela .btn-mini {
 .painel-fila .pf-tolerancia { color: var(--acento) !important; font-weight: 600; }
 .painel-fila .pf-atrasado { color: var(--erro) !important; font-weight: 700; }
 .painel-fila .pf-acoes { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.painel-fila .pf-acoes .btn-mini { min-height: 36px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; }
-.painel-fila .pf-acoes .pf-quem { margin: 0; height: 36px; padding: 0 10px; font-size: 13px; border-radius: 999px; width: auto; }
+.painel-fila .pf-acoes .btn-mini { min-height: 40px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; }
+.painel-fila .pf-acoes .pf-quem { margin: 0; height: 40px; padding: 0 10px; font-size: 13px; border-radius: 999px; width: auto; }
 .painel-fila .pf-secundario { background: transparent; color: var(--acento); border-color: var(--acento); }
 .painel-fila .pf-acoes .pf-sair { background: transparent; color: var(--erro); border-color: transparent; padding: 0 8px; }
 .painel-fila .pf-acoes .pf-sair:hover { background: var(--erro-fundo); }
@@ -1943,3 +1943,11 @@ table.tabela .btn-mini {
 .painel-fila .pf-wa { background: #25D366; color: #06210f; border-color: #25D366; text-decoration: none; }
 .painel-fila .pf-finalizados { margin-top: 16px; color: var(--texto-suave); }
 .painel-fila .pf-final { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--borda); }
+
+.painel-fila .pf-topo .btn-mini { min-height: 40px; }
+
+/* Celular: com a aba Fila, 6 abas não cabem numa linha. Viram 2 linhas de 3. */
+@media (max-width: 400px) {
+  .abas-linha:has(> .aba:nth-child(5)) { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+  .abas-linha:has(> .aba:nth-child(5)) .aba { padding: 11px 4px; text-align: center; }
+}

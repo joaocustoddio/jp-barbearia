@@ -111,7 +111,7 @@
 }
 .cartao-acao.destaque { border-color: var(--acento); background: var(--acento-fraco); }
 .cartao-acao.apagado { opacity: .55; pointer-events: none; }
-.cartao-acao b { display: block; font: 700 17px/1.2 var(--fonte-titulo); margin-bottom: 4px; }
+.cartao-acao b { display: block; font: 700 17px/1.2 var(--fonte-titulo); margin-bottom: 4px; text-wrap: balance; }
 .cartao-acao span { color: var(--texto-suave); font-size: 14px; }
 .grade-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .grade-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -120,14 +120,14 @@
   display: grid; place-content: center; gap: 4px;
   min-height: 88px; padding: 14px 8px; text-align: center;
 }
-.resumo-item b { font: 700 19px/1.15 var(--fonte-titulo); }
+.resumo-item b { font: 700 clamp(16px, 4.8vw, 19px)/1.15 var(--fonte-titulo); white-space: nowrap; }
 .resumo-item b.aberto { color: var(--sucesso); }
 .resumo-item span { color: var(--texto-suave); font-size: 12px; line-height: 1.35; text-wrap: balance; }
 
 /* ---------- filtro por categoria ---------- */
 .filtro-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; }
 .filtro-chip {
-  flex: none; padding: 8px 14px; border-radius: 999px; cursor: pointer;
+  flex: none; min-height: 40px; padding: 8px 14px; border-radius: 999px; cursor: pointer;
   background: var(--card); border: 1px solid var(--borda); color: var(--texto);
   font-weight: 600; font-size: 13px;
 }
@@ -141,6 +141,11 @@
   background: var(--card); border: 1px solid var(--borda); border-radius: var(--raio-md);
 }
 .servico-item img { width: 52px; height: 52px; border-radius: var(--raio-sm); object-fit: cover; flex: none; }
+.servico-icone {
+  width: 52px; height: 52px; border-radius: var(--raio-sm); flex: none;
+  display: grid; place-items: center; background: var(--acento-fraco); color: var(--acento);
+}
+.servico-icone svg { width: 22px; height: 22px; }
 .servico-info { min-width: 0; flex: 1; display: grid; }
 .servico-info b { font-weight: 600; }
 .servico-info span { color: var(--texto-suave); font-size: 13px; }
@@ -206,8 +211,11 @@
 }
 .alerta-caixa h2 { margin: 0 0 8px; padding-right: 28px; font: 800 22px/1.2 var(--fonte-titulo); }
 .alerta-caixa p { margin: 0 0 16px; color: var(--texto-suave); }
+.alerta-itens { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 12px; }
+.alerta-itens li { display: grid; gap: 2px; padding-left: 12px; border-left: 2px solid var(--acento); }
+.alerta-itens span { color: var(--texto-suave); }
 .alerta-fechar {
-  position: absolute; top: 10px; right: 10px; width: 36px; height: 36px;
+  position: absolute; top: 6px; right: 6px; width: 44px; height: 44px;
   background: none; border: 0; color: var(--texto-suave); font-size: 22px; cursor: pointer;
 }
 .alerta-acoes { display: grid; gap: 8px; }
@@ -285,3 +293,10 @@
   .fila-chamado { animation: pulsar 1.2s ease-in-out infinite alternate; }
   @keyframes pulsar { from { box-shadow: 0 0 0 0 var(--acento-fraco); } to { box-shadow: 0 0 0 14px transparent; } }
 }
+
+/* ---------- Agendar: etapas cabem na tela e botões do tamanho do dedo ---------- */
+.tema-novo .step-linha { flex: 1 1 28px; width: auto; min-width: 8px; margin: 0 6px; }
+.tema-novo .btn-voltar,
+.tema-novo .chip-rapido,
+.tema-novo .btn-cancelar-item { min-height: 40px; }
+#fila-achar { padding: 10px 0; }

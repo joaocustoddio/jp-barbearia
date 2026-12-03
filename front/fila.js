@@ -129,12 +129,14 @@ async function mostrarEscolha() {
     if (hoje && hoje.fechado_hoje) {
       texto = proximo ? `Hoje a barbearia está fechada. A fila volta em ${proximo}.` : "Hoje a barbearia está fechada.";
       agendar = false;   // nos dias de fila o site não marca horário
+    } else if (hoje && hoje.dias_fila && hoje.dias_fila.length) {
+      texto = `A fila online funciona nos dias ${datasDeFila(hoje.dias_fila)}. Nos outros dias, marque seu horário pelo site.`;
     } else if (proximo) {
       texto = `A fila online começa em ${proximo}. Até lá, marque seu horário pelo site.`;
     }
     app.innerHTML = `
       <p class="fila-olho">Fila de chegada</p>
-      <h1 class="fila-titulo">Fila agora</h1>
+      <h1 class="fila-titulo">Fila de fim de ano</h1>
       <p class="fila-texto">${esc(texto)}</p>
       ${agendar ? `<a class="fila-btn" style="display:block;text-align:center;text-decoration:none;" href="agendar.html">Agendar horário</a>` : ""}`;
     return;
@@ -384,8 +386,8 @@ function mostrarSituacao(token, s) {
         : `${frente} · ${textoEspera(s.espera_min)}`}</p>
       <p class="fila-detalhe"><b>${esc(s.barbeiro)}</b> · ${esc(s.servico)}</p>
     </div>
-    <p class="fila-aviso">Deixe esta página aberta para ouvir o aviso quando chegar sua vez.
-      Se não estiver aqui quando chamar, passa para o próximo.</p>
+    <p class="fila-aviso">Quando chegar sua vez, o barbeiro te chama no WhatsApp.
+      Depois de chamado, você tem ${s.tolerancia_min || 10} min pra chegar.</p>
     <div class="fila-acoes">
       ${""/* Botão "Ativar aviso sonoro" tirado em 12/2026 a pedido do João: o som só
              toca com a página aberta, e quem troca de app não ouve. Pra voltar:

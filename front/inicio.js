@@ -32,6 +32,9 @@ function falhaSecao(el, tentarDeNovo) {
   el.querySelector("button").addEventListener("click", tentarDeNovo);
 }
 
+// Mesmo ícone do Agendar pros serviços sem foto (a lista fica alinhada).
+const ICONE_TESOURA = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>`;
+
 /** Os dias soltos (ex.: "22, 23, 24, 29 e 30/12"); sem a lista, o período "de 21/12 a 31/12". */
 function textoDiasFila() {
   const r = filaHojeInicio || {};
@@ -71,7 +74,7 @@ function desenharAcoes() {
   acoes.innerHTML = `
     <a class="cartao-acao destaque" href="agendar.html"><b>Hora marcada</b>
       <span>Escolha barbeiro e horário.</span></a>
-    ${periodo ? `<a class="cartao-acao" href="fila.html"><b>Fila agora</b>
+    ${periodo ? `<a class="cartao-acao" href="fila.html"><b>Fila de fim de ano</b>
       <span>Fila online: ${textoDiasFila()}</span></a>` : ""}`;
   if (!periodo) acoes.className = "";
 
@@ -127,7 +130,8 @@ async function carregarServicosInicio() {
   montarFiltroServicos(filtro, servicos, (visiveis) => {
     lista.innerHTML = visiveis.map((s) => `
       <a class="servico-item" href="${destino(s)}">
-        ${s.imagem ? `<img src="img/${escInicio(s.imagem)}" alt="" loading="lazy">` : ""}
+        ${s.imagem ? `<img src="img/${escInicio(s.imagem)}" alt="" loading="lazy">`
+          : `<span class="servico-icone" aria-hidden="true">${ICONE_TESOURA}</span>`}
         <span class="servico-info"><b>${escInicio(s.nome)}</b><span>${s.duracao_min} min</span></span>
         <span class="servico-preco">${precoBR(s.preco)}</span>
       </a>`).join("");

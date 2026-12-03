@@ -154,6 +154,8 @@ test('fila: escolher barbeiro e entrar', async t => {
   await page.locator('#fila-telefone').fill('11988887777');
   await page.getByRole('button', {name:'Entrar na fila'}).click();
   await page.getByText('3º').waitFor();
+  await page.getByText('Quando chegar sua vez, o barbeiro te chama no WhatsApp.', {exact:false}).waitFor();
+  await page.getByText('Depois de chamado, você tem 10 min pra chegar.', {exact:false}).waitFor();
   const post = requisicoes.find(r => r.method === 'POST' && r.url.pathname === '/api/fila');
   assert.deepEqual(post.body, {nome:'Ana', telefone:'11988887777', servico_id:1, barbeiro_id:2});
   assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('fila_token'))).token, 'tok');
@@ -357,6 +359,18 @@ test('fila: fora do dia mostra o próximo dia de fila', async t => {
   await page.getByText('A fila online começa em 21/12').waitFor();
 });
 
+test('fila: fora do dia lista todos os dias de fila', async t => {
+  const {page} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': {dia_de_fila:false, fechado_hoje:false, proximo_dia_de_fila:'2026-12-22',
+      dias_fila:['2026-12-22','2026-12-23','2026-12-24','2026-12-29','2026-12-30'],
+      barbeiros:[], qualquer_um:{aberta:false}},
+    'GET /api/servicos': servicos,
+  });
+  await page.getByRole('heading', {name:'Fila de fim de ano'}).waitFor();
+  await page.getByText('A fila online funciona nos dias 22, 23, 24, 29 e 30/12. Nos outros dias, marque seu horário pelo site.').waitFor();
+  assert.equal(await page.getByRole('heading', {name:'Fila agora'}).count(), 0);
+});
+
 test('fila: domingo no meio do período', async t => {
   const {page} = await pagina(t, 'fila.html', {
     'GET /api/fila/hoje': {dia_de_fila:false, fechado_hoje:true, proximo_dia_de_fila:'2026-12-28',
@@ -417,6 +431,7 @@ test('painel fila: Chamar do cliente é verde e já abre o WhatsApp', async t =>
   await page.evaluate(() => renderFila());
   const chamar = page.locator('.pf-card', {hasText:'Ana'}).getByRole('button', {name:'Chamar', exact:true});
   assert.match(await chamar.getAttribute('class'), /pf-wa/);
+  assert.ok((await chamar.boundingBox()).height >= 40);
   const [aba] = await Promise.all([page.waitForEvent('popup'), chamar.click()]);
   await aba.waitForURL(wa);
 });
@@ -536,3 +551,15 @@ test('painel fila: pôr na fila sem telefone', async t => {
   const post = requisicoes.find(r => r.method === 'POST' && r.url.pathname === '/api/admin/fila');
   assert.deepEqual(post.body, {nome:'Seu Zé', servico_id:1, barbeiro_id:null});
 });
+
+for (const papel of ['master', 'barbeiro']) {
+  test(`painel no celular pequeno (360): as abas do ${papel} cabem`, async t => {
+    const {page} = await pagina(t, 'admin.html', {'GET /api/admin/fila': listagem([])}, comoAdmin(papel));
+    await page.setViewportSize({width: 360, height: 740});
+    await page.locator('.abas-linha .aba').first().waitFor();
+    const m = await page.$eval('.abas-linha', (l) => ({rola: l.scrollWidth, cabe: l.clientWidth,
+      abas: l.querySelectorAll('.aba').length}));
+    assert.equal(m.abas, 6);
+    assert.ok(m.rola <= m.cabe, JSON.stringify(m));
+  });
+}

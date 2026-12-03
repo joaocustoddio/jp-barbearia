@@ -2,8 +2,8 @@
    alerta.js — janela avisando dos dias de fila (fim de ano).
 
    As datas vêm do cadastro "Dias de fila" do painel (/api/fila/hoje → periodo).
-   - Antes do período: avisa que não haverá horário marcado (e dos preços de fim
-     de ano, enquanto valerem). Uma vez por pessoa por período.
+   - Antes do período: dois itens, preços de fim de ano (enquanto valerem) e os
+     dias de fila sem horário marcado. Uma vez por pessoa por período.
    - Durante: "Hoje o atendimento é por ordem de chegada" → Entrar na fila.
      Uma vez por pessoa por dia.
    Sem período, ou depois do fim, não aparece. Se a API falhar, não aparece.
@@ -33,9 +33,10 @@ function datasDeFila(dias) {
 // Aqui é só o aviso; depois do fim a frase some sozinha.
 const PRECOS_FIM_DE_ANO = { inicio: "2026-12-14", fim: "2026-12-30" };
 
+/** "De 14/12 a 30/12" enquanto os preços de fim de ano valem; depois, "". */
 function avisoDePrecos(hoje) {
   if (hoje > PRECOS_FIM_DE_ANO.fim) return "";
-  return `De ${diaMesBR(PRECOS_FIM_DE_ANO.inicio)} a ${diaMesBR(PRECOS_FIM_DE_ANO.fim)} os preços mudam. `;
+  return `De ${diaMesBR(PRECOS_FIM_DE_ANO.inicio)} a ${diaMesBR(PRECOS_FIM_DE_ANO.fim)}`;
 }
 
 function alertaJaVisto(chave) {
@@ -64,16 +65,18 @@ async function mostrarAlertaFila(hojeFila) {
   const conteudo = durante
     ? {
         titulo: "Hoje é dia de fila",
-        texto: "Hoje o atendimento é por ordem de chegada. Entre na fila pelo celular e acompanhe sua vez.",
+        corpo: "<p>Hoje o atendimento é por ordem de chegada. Entre na fila pelo celular e acompanhe sua vez.</p>",
         acoes: `<a class="botao" href="fila.html" data-fecha>Entrar na fila</a>
                 <button class="botao secundario" type="button" data-fecha>Agora não</button>`,
       }
     : {
         titulo: "Fim de ano na JP",
-        texto: avisoDePrecos(hoje) + ((r.dias_fila && r.dias_fila.length)
-                 ? `Nos dias ${datasDeFila(r.dias_fila)} não teremos horário marcado. `
-                 : `De ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)} não teremos horário marcado. `)
-             + "O atendimento será por ordem de chegada: no dia, entre na fila pelo site e acompanhe sua vez pelo celular.",
+        corpo: `<ul class="alerta-itens">
+            ${avisoDePrecos(hoje) ? `<li><b>Preços de fim de ano</b><span>${avisoDePrecos(hoje)}.</span></li>` : ""}
+            <li><b>Fila por ordem de chegada</b><span>${(r.dias_fila && r.dias_fila.length)
+              ? `Nos dias ${datasDeFila(r.dias_fila)}`
+              : `De ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)}`}, sem hora marcada. No dia, entre na fila pelo site.</span></li>
+          </ul>`,
         acoes: `<button class="botao" type="button" data-fecha>Entendi</button>
                 <a class="botao secundario" href="index.html#como-funciona" data-fecha>Como funciona a fila</a>`,
       };
@@ -85,7 +88,7 @@ async function mostrarAlertaFila(hojeFila) {
     <div class="alerta-caixa" role="dialog" aria-modal="true" aria-labelledby="alerta-titulo">
       <button class="alerta-fechar" type="button" aria-label="Fechar" data-fecha>&times;</button>
       <h2 id="alerta-titulo">${conteudo.titulo}</h2>
-      <p>${conteudo.texto}</p>
+      ${conteudo.corpo}
       <div class="alerta-acoes">${conteudo.acoes}</div>
     </div>`;
   document.body.appendChild(fundo);
