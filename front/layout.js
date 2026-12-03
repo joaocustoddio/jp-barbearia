@@ -28,9 +28,12 @@ const ABAS_SITE = [
 function montarLayout(pagina) {
   document.body.insertAdjacentHTML("afterbegin", `
     <header class="topo">
-      <a class="topo-interno" href="index.html">
-        <img class="topo-logo" src="img/logo-dourada.png" alt="JP Barbearia" width="90" height="60">
-      </a>
+      <div class="topo-interno">
+        <a class="topo-marca" href="index.html">
+          <img class="topo-logo" src="img/logo-dourada.png" alt="JP Barbearia" width="90" height="60">
+        </a>
+        <a class="topo-barbeiro" href="admin.html">Área do barbeiro</a>
+      </div>
     </header>`);
 
   document.body.insertAdjacentHTML("beforeend", `

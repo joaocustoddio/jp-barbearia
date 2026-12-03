@@ -30,7 +30,7 @@ test('layout: WhatsApp e Instagram com os endereços certos', async t => {
   assert.equal(await wa.getAttribute('href'), 'https://wa.me/5511972570084');
   const ig = page.getByRole('link', {name: '@jotapebarbearia_'});
   assert.equal(await ig.getAttribute('href'), 'https://instagram.com/jotapebarbearia_');
-  assert.equal(await page.getByRole('link', {name: 'Área do barbeiro'}).getAttribute('href'), 'admin.html');
+  assert.equal(await page.getByRole('contentinfo').getByRole('link', {name: 'Área do barbeiro'}).getAttribute('href'), 'admin.html');
 });
 
 // ---------------------------------------------------------------- alerta
@@ -159,6 +159,21 @@ test('topo: logo oficial dourada, sem o quadrado JP nem Padrão JP', async t => 
     return i && i.complete && i.naturalWidth > 0;
   });
   assert.equal(await page.getByRole('banner').getByText('Padrão JP').count(), 0);
+});
+
+test('topo: área do barbeiro à direita da logo, cabe no celular pequeno', async t => {
+  const {page} = await pagina(t, 'index.html', apiInicio());
+  await page.setViewportSize({width: 360, height: 740});
+  const topo = page.getByRole('banner');
+  const barbeiro = topo.getByRole('link', {name: 'Área do barbeiro'});
+  await barbeiro.waitFor();
+  assert.equal(await barbeiro.getAttribute('href'), 'admin.html');
+  assert.equal(await topo.getByRole('link', {name: 'JP Barbearia'}).getAttribute('href'), 'index.html');
+  const caixa = await barbeiro.boundingBox();
+  const logo = await topo.getByRole('img', {name: 'JP Barbearia'}).boundingBox();
+  assert.ok(caixa.height >= 40, `altura ${caixa.height}`);
+  assert.ok(caixa.x > logo.x + logo.width, 'fica à direita da logo');
+  assert.ok(caixa.x + caixa.width <= 360 - 12, 'não encosta na borda');
 });
 
 test('início: como funciona com as datas do cadastro', async t => {
