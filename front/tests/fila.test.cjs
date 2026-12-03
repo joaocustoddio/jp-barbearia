@@ -444,7 +444,8 @@ test('painel fila: sem telefone, a aba do WhatsApp fecha sozinha', async t => {
   await page.evaluate(() => renderFila());
   const [aba] = await Promise.all([page.waitForEvent('popup'),
     page.locator('.pf-card', {hasText:'Ana'}).getByRole('button', {name:'Chamar', exact:true}).click()]);
-  await aba.waitForEvent('close');
+  // Num computador lento a aba pode fechar antes de o teste começar a esperar.
+  if (!aba.isClosed()) await aba.waitForEvent('close');
 });
 
 test('painel fila: mostra quem avisou que está indo', async t => {
