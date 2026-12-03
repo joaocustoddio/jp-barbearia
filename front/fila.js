@@ -9,6 +9,7 @@
 
 const CHAVE_TOKEN = "fila_token";
 const INTERVALO_CONSULTA_MS = 15000;
+const ESPERA_CONFIRMAR_MS = 500;   // toque duplo não confirma "Sair da fila"
 const app = document.getElementById("fila-app");
 const avisoReconectando = document.getElementById("fila-reconectando");
 
@@ -128,14 +129,16 @@ async function mostrarEscolha() {
     if (hoje && hoje.fechado_hoje) {
       texto = proximo ? `Hoje a barbearia está fechada. A fila volta em ${proximo}.` : "Hoje a barbearia está fechada.";
       agendar = false;   // nos dias de fila o site não marca horário
+    } else if (hoje && hoje.dias_fila && hoje.dias_fila.length) {
+      texto = `A fila online funciona nos dias ${datasDeFila(hoje.dias_fila)}. Nos outros dias, marque seu horário pelo site.`;
     } else if (proximo) {
       texto = `A fila online começa em ${proximo}. Até lá, marque seu horário pelo site.`;
     }
     app.innerHTML = `
       <p class="fila-olho">Fila de chegada</p>
-      <h1 class="fila-titulo">Fila agora</h1>
+      <h1 class="fila-titulo">Fila de fim de ano</h1>
       <p class="fila-texto">${esc(texto)}</p>
-      ${agendar ? `<a class="fila-btn" style="display:block;text-align:center;text-decoration:none;" href="index.html">Agendar horário</a>` : ""}`;
+      ${agendar ? `<a class="fila-btn" style="display:block;text-align:center;text-decoration:none;" href="agendar.html">Agendar horário</a>` : ""}`;
     return;
   }
   filaHoje = hoje;
@@ -178,6 +181,14 @@ async function mostrarEscolha() {
       </label>
       <p class="fila-erro" id="fila-erro" role="alert"></p>
       <button class="fila-btn" type="submit">Entrar na fila</button>
+    </form>
+    <p style="margin-top:18px"><button type="button" class="fila-link" id="fila-achar">Já está na fila? Ache seu lugar</button></p>
+    <form class="fila-form" id="fila-achar-form" hidden novalidate>
+      <label class="fila-campo">Seu WhatsApp
+        <input id="fila-achar-telefone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="11999998888" />
+      </label>
+      <p class="fila-erro" id="fila-achar-erro" role="alert"></p>
+      <button class="fila-btn secundario" type="submit">Achar meu lugar</button>
     </form>`;
 
   const botoes = Array.from(app.querySelectorAll(".cartao-barbeiro"));
@@ -190,6 +201,30 @@ async function mostrarEscolha() {
   if (primeiroAberto) marcar(primeiroAberto);
 
   document.getElementById("fila-form").addEventListener("submit", entrar);
+  const formAchar = document.getElementById("fila-achar-form");
+  document.getElementById("fila-achar").addEventListener("click", () => {
+    formAchar.hidden = false;
+    document.getElementById("fila-achar-telefone").focus();
+  });
+  formAchar.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    acharLugar(document.getElementById("fila-achar-telefone").value.trim(),
+               document.getElementById("fila-achar-erro"));
+  });
+}
+
+// Quem perdeu a página (fechou, trocou de navegador) volta pro lugar pelo WhatsApp.
+async function acharLugar(telefone, erroEl) {
+  erroEl.textContent = "";
+  if (telefone.replace(/\D/g, "").length < 10) { erroEl.textContent = "Informe o WhatsApp com DDD."; return; }
+  ligarSom();   // este toque também libera o som do aviso
+  try {
+    const r = await API.fila.recuperar(telefone);
+    guardarToken(r.token);
+    acompanhar(r.token);
+  } catch (e) {
+    erroEl.textContent = e.message || "Não foi possível achar seu lugar agora.";
+  }
 }
 
 async function entrar(ev) {
@@ -217,8 +252,13 @@ async function entrar(ev) {
     guardarToken(r.token);
     acompanhar(r.token);
   } catch (e) {
-    erro.textContent = e.message;
     botao.disabled = false;
+    if (e.status === 409 && /já está na fila/i.test(e.message || "")) {
+      erro.innerHTML = `Esse WhatsApp já está na fila. <button type="button" class="fila-link" id="fila-ver-posicao">Ver minha posição</button>`;
+      document.getElementById("fila-ver-posicao").addEventListener("click", () => acharLugar(telefone, erro));
+      return;
+    }
+    erro.textContent = e.message;
   }
 }
 
@@ -267,12 +307,39 @@ function mostrarSituacao(token, s) {
         <div class="fila-chamado" role="alert">
           <h2>É sua vez!</h2>
           <p>Você tem até ${horaLimite(s.chamado_em, s.tolerancia_min)} para chegar.<br>${esc(s.barbeiro)} · ${esc(s.servico)}</p>
-          <button class="fila-btn" id="fila-indo">Estou indo</button>
+          <div class="fila-acoes">
+            <button class="fila-btn" id="fila-indo">Estou indo</button>
+            <button class="fila-btn secundario" id="fila-desistir">Desistir</button>
+          </div>
         </div>`;
+      // "Estou indo": para o som e avisa o barbeiro no painel. Dá pra desistir depois.
       document.getElementById("fila-indo").addEventListener("click", () => {
         parouSom = true;
         pararBipe();
-        document.getElementById("fila-indo").textContent = "Te esperamos!";
+        API.fila.indo(token).catch(() => { /* sem aviso no painel; o cliente segue indo */ });
+        document.getElementById("fila-indo").outerHTML = `<p style="margin:0;font-weight:700">Te esperamos!</p>`;
+      });
+      // Desistir libera a vez na hora (o barbeiro chama o próximo sem esperar a tolerância).
+      const desistir = document.getElementById("fila-desistir");
+      desistir.addEventListener("click", async () => {
+        if (desistir.dataset.confirmar !== "1") {
+          desistir.dataset.confirmar = "1";
+          desistir.dataset.armadoEm = String(Date.now());
+          desistir.textContent = "Sim, desistir";
+          return;
+        }
+        if (Date.now() - Number(desistir.dataset.armadoEm) < ESPERA_CONFIRMAR_MS) return;  // toque duplo
+        desistir.disabled = true;
+        try {
+          await API.fila.sair(token);
+          pararBipe();
+          pararConsulta();
+          esquecerToken();
+          mostrarFim("Você saiu da fila", "Se mudar de ideia, é só entrar de novo.");
+        } catch (e) {
+          desistir.disabled = false;
+          desistir.textContent = e.message;
+        }
       });
       vibrar([400, 200, 400]);
       if (!parouSom && !bipe) { tocarBipe(); bipe = setInterval(tocarBipe, 3000); }
@@ -302,7 +369,9 @@ function mostrarSituacao(token, s) {
   if (s.status === "removido") { esquecerToken(); mostrarFim("Você saiu da fila", "A barbearia tirou seu nome da fila. Se precisar, fale com a gente."); return; }
 
   // aguardando
-  const perto = s.a_frente != null && s.a_frente <= 2;
+  // "Já vem vindo" pelo tempo, não pela posição: quem escolheu "qualquer um"
+  // conta como alguém na frente mesmo indo com outro barbeiro.
+  const perto = s.espera_min != null && s.espera_min <= 15;
   if (perto && !avisouPerto) { avisouPerto = true; vibrar(200); }
   const frente = s.a_frente === 0 ? "Você é o próximo" : `${s.a_frente} na sua frente`;
   app.innerHTML = `
@@ -317,24 +386,14 @@ function mostrarSituacao(token, s) {
         : `${frente} · ${textoEspera(s.espera_min)}`}</p>
       <p class="fila-detalhe"><b>${esc(s.barbeiro)}</b> · ${esc(s.servico)}</p>
     </div>
-    <p class="fila-aviso">Deixe esta página aberta para ouvir o aviso quando chegar sua vez.
-      Se não estiver aqui quando chamar, passa para o próximo.</p>
+    <p class="fila-aviso">Quando chegar sua vez, o barbeiro te chama no WhatsApp.
+      Depois de chamado, você tem ${s.tolerancia_min || 10} min pra chegar.</p>
     <div class="fila-acoes">
-      ${somLigado ? "" : `<button class="fila-btn secundario" id="fila-som">Ativar aviso sonoro</button>`}
-      <button class="fila-btn secundario" id="fila-copiar">Copiar meu link</button>
+      ${""/* Botão "Ativar aviso sonoro" tirado em 12/2026 a pedido do João: o som só
+             toca com a página aberta, e quem troca de app não ouve. Pra voltar:
+             ${somLigado ? "" : `<button class="fila-btn secundario" id="fila-som">Ativar aviso sonoro</button>`} */}
       <button class="fila-btn secundario" id="fila-sair">Sair da fila</button>
     </div>`;
-
-  // Guardar o link: abre o mesmo lugar em outro navegador ou aparelho.
-  const copiar = document.getElementById("fila-copiar");
-  copiar.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(location.href);
-      copiar.textContent = "Link copiado. Guarde para voltar à fila.";
-    } catch (_) {
-      copiar.textContent = location.href;
-    }
-  });
 
   const som = document.getElementById("fila-som");
   if (som) som.addEventListener("click", () => { ligarSom(); tocarBipe(); som.remove(); });
@@ -343,10 +402,13 @@ function mostrarSituacao(token, s) {
   sair.addEventListener("click", async () => {
     if (sair.dataset.confirmar !== "1") {
       sair.dataset.confirmar = "1";
+      sair.dataset.armadoEm = String(Date.now());
       sair.textContent = "Sim, sair da fila";
       sair.className = "fila-btn perigo";
       return;
     }
+    // Toque duplo (o segundo toque chega em menos de meio segundo) não confirma.
+    if (Date.now() - Number(sair.dataset.armadoEm) < ESPERA_CONFIRMAR_MS) return;
     sair.disabled = true;
     try {
       await API.fila.sair(token);

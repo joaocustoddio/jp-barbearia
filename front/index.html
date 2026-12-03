@@ -2,9 +2,11 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>JP Barbearia — Agendamento</title>
-  <link rel="stylesheet" href="style.css?v=17" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>JP Barbearia</title>
+  <meta name="description" content="JP Barbearia: escolha o serviço e o barbeiro e marque seu horário, ou entre na fila nos dias de fim de ano." />
+  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="tema.css?v=8" />
   <link rel="icon" type="image/png" href="img/favicon.PNG">
 
   <!-- App instalável (PWA): ícone na tela do celular e abertura em tela cheia -->
@@ -18,37 +20,81 @@
        sair antes de a pessoa poder sair da página.
        O arquivo se chama medicao.js e não pixel.js de propósito: bloqueador
        derruba por nome. A linha seguinte garante que a função exista mesmo
-       assim — sem ela, um bloqueador quebraria o agendamento. -->
+       assim — sem ela, um bloqueador quebraria o site. -->
   <script src="medicao.js?v=3"></script>
   <script>window.pixel = window.pixel || function () {};</script>
 </head>
-<body>
+<body class="tema-novo">
+  <main id="inicio" class="pagina-conteudo">
+    <section class="secao" style="margin-top:20px">
+      <p class="olho" id="inicio-olho">Barbearia</p>
+      <h1 class="titulo-grande">JP Barbearia</h1>
+      <p class="texto-suave" id="inicio-chamada">Escolha o serviço e o barbeiro e marque seu horário em menos de um minuto.</p>
+      <div class="grade-2" id="acoes"></div>
+    </section>
 
-  <div class="page">
+    <section class="secao grade-3" id="resumo" aria-label="Resumo"></section>
 
-    <header class="topbar">
-      <div class="brand">
-        <div class="avatar">JP</div>
-        <div class="brand-text">
-          <h1>JP Barbearia</h1>
-          <p class="tagline">Agendamento online</p>
-        </div>
+    <section class="secao cartao" id="fim-de-ano" hidden></section>
+
+    <section class="secao" id="servicos">
+      <p class="olho">Serviços</p>
+      <h2 class="titulo-secao">Escolha o serviço</h2>
+      <div class="filtro-chips" id="filtro-servicos" role="group" aria-label="Filtrar serviços"></div>
+      <div class="lista-servicos" id="lista-servicos"></div>
+    </section>
+
+    <section class="secao" id="equipe-secao">
+      <p class="olho">Equipe</p>
+      <h2 class="titulo-secao">Os barbeiros</h2>
+      <div class="equipe" id="equipe"></div>
+    </section>
+
+    <section class="secao" id="como-funciona">
+      <p class="olho">Como funciona</p>
+      <ol class="passos">
+        <li><span><b>Escolha o serviço e o barbeiro.</b></span></li>
+        <li><span><b>Marque o horário ou entre na fila.</b>
+          <span id="como-fila">Nos dias de fila, você acompanha sua vez pelo celular.</span></span></li>
+        <li><span><b>Pague na cadeira: Pix, cartão ou dinheiro.</b></span></li>
+      </ol>
+    </section>
+
+    <section class="secao">
+      <p class="olho">Regras da casa</p>
+      <h2 class="titulo-secao">Pra todo mundo ser atendido</h2>
+      <div class="regras">
+        <div class="regra"><b>Atraso de até 10 min</b><span>Atendemos normal.</span></div>
+        <div class="regra"><b>Atraso maior</b><span>Pode ser preciso remarcar, se o próximo cliente já chegou.</span></div>
+        <div class="regra"><b>Não vai conseguir vir</b><span>Cancele em Meus horários pra liberar o horário.</span></div>
+        <div class="regra"><b>Dia de fila: chamado e não chegou em 10 min</b><span>Passa pro próximo; dá pra entrar de novo na fila.</span></div>
       </div>
-      <div class="topbar-links">
-        <a href="#" class="admin-link" id="link-cancelar">Meus agendamentos</a>
-        <a href="admin.html" class="admin-link" id="link-admin">Área do barbeiro</a>
-      </div>
-    </header>
+    </section>
 
-    <nav class="stepper" id="stepper" aria-label="Etapas do agendamento"></nav>
+    <section class="secao">
+      <p class="olho">Horário</p>
+      <div class="tabela-linhas" id="horario-semana"></div>
+    </section>
 
-    <main class="step-content" id="step-content"></main>
+    <section class="secao duvidas">
+      <p class="olho cinza">Dúvidas frequentes</p>
+      <details><summary>Como funciona a fila?</summary>
+        <p>Nos dias de fila você entra pelo site, escolhe o barbeiro (ou qualquer um) e acompanha sua posição pelo celular. Quando chegar sua vez, o barbeiro te chama no WhatsApp e você tem 10 min pra chegar.</p></details>
+      <details><summary>Perdi a página da fila, e agora?</summary>
+        <p>Abra a fila e toque em "Já está na fila? Ache seu lugar". Digite seu WhatsApp e você volta pra sua posição.</p></details>
+      <details><summary>Posso remarcar?</summary>
+        <p>Cancele em Meus horários e marque de novo no horário que preferir.</p></details>
+      <details><summary>Como pago?</summary>
+        <p>Na barbearia, depois do corte: Pix, cartão ou dinheiro.</p></details>
+    </section>
+  </main>
 
-  </div>
-
-  <script src="mockData.js?v=7"></script>
-  <script src="api.js?v=38"></script>
-  <script src="script.js?v=31"></script>
+  <script src="api.js?v=40"></script>
+  <script src="origem.js?v=1"></script>
+  <script src="layout.js?v=2"></script>
+  <script src="alerta.js?v=5"></script>
+  <script src="catalogo.js?v=1"></script>
+  <script src="inicio.js?v=5"></script>
 
   <!-- Registra o service worker (habilita instalar como app e uso offline) -->
   <script>

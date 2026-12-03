@@ -132,14 +132,14 @@ function acoesComBarbeiro(l, r, acoes, preferido) {
   if (!ids.length) return "";
   const padrao = ids.includes(preferido) ? preferido : ids[0];
   if (API.admin.papel() === "barbeiro") {
-    return acoes.map(([acao, rotulo]) =>
-      `<button class="btn-mini nav-btn" data-acao="${acao}" data-id="${l.id}" data-barbeiro="${padrao}">${rotulo}</button>`).join("");
+    return acoes.map(([acao, rotulo, estilo]) =>
+      `<button class="btn-mini nav-btn ${estilo}" data-acao="${acao}" data-id="${l.id}" data-barbeiro="${padrao}">${rotulo}</button>`).join("");
   }
   const opcoes = ids.map((id) =>
     `<option value="${id}"${id === padrao ? " selected" : ""}>${escapeHTML(nomeDoBarbeiro(r, id))}</option>`).join("");
   return `<select class="campo-input pf-quem" aria-label="Quem atende">${opcoes}</select>`
-    + acoes.map(([acao, rotulo]) =>
-      `<button class="btn-mini nav-btn" data-acao="${acao}" data-id="${l.id}" data-escolhe="1">${rotulo}</button>`).join("");
+    + acoes.map(([acao, rotulo, estilo]) =>
+      `<button class="btn-mini nav-btn ${estilo}" data-acao="${acao}" data-id="${l.id}" data-escolhe="1">${rotulo}</button>`).join("");
 }
 
 function cartaoChamado(l, r) {
@@ -147,6 +147,7 @@ function cartaoChamado(l, r) {
   return `
     <div class="pf-card pf-chamado">
       <div class="pf-card-info"><b>${escapeHTML(l.nome)}</b><span>${escapeHTML(l.servico || "")} · chamado</span>
+        ${l.confirmou_em ? `<span class="pf-tolerancia">✓ Está indo</span>` : ""}
         ${resta > 0
           ? `<span class="pf-tolerancia">Tolerância: ${resta} min</span>`
           : `<span class="pf-atrasado">Passou da tolerância</span>`}
@@ -155,8 +156,8 @@ function cartaoChamado(l, r) {
         ${l.whatsapp ? `<a class="btn-mini nav-btn pf-wa" href="${escapeHTML(l.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
         ${trabalhandoHoje(r).includes(l.atendido_por)
           ? `<button class="btn-mini nav-btn pf-principal" data-acao="comecar" data-id="${l.id}">Começar</button>`
-          : acoesComBarbeiro(l, r, [["comecar", "Começar"]], null)}
-        <button class="btn-mini nav-btn" data-acao="nao-veio" data-id="${l.id}">Não veio</button>
+          : acoesComBarbeiro(l, r, [["comecar", "Começar", "pf-principal"]], null)}
+        <button class="btn-mini nav-btn pf-sair" data-acao="nao-veio" data-id="${l.id}">Não veio</button>
       </div>
     </div>`;
 }
@@ -179,8 +180,8 @@ function cartaoAguardando(l, r) {
           : (l.inicio_estimado ? `<span>Previsto ${escapeHTML(l.inicio_estimado)}</span>` : "")}
       </div>
       <div class="pf-acoes">
-        ${acoesComBarbeiro(l, r, [["chamar", "Chamar"], ["comecar", "Começar"]], l.barbeiro_id)}
-        <button class="btn-mini nav-btn" data-acao="remover" data-id="${l.id}">Remover</button>
+        ${acoesComBarbeiro(l, r, [["chamar", "Chamar", "pf-wa"], ["comecar", "Começar", "pf-secundario"]], l.barbeiro_id)}
+        <button class="btn-mini nav-btn pf-sair" data-acao="remover" data-id="${l.id}">Remover</button>
       </div>
     </div>`;
 }
@@ -294,15 +295,25 @@ async function renderFila() {
     }
     botao.disabled = true;
     erro.textContent = "";
+    // Chamar já abre o WhatsApp com a mensagem pronta. A aba abre no toque (depois
+    // da resposta o navegador bloquearia) e recebe o link quando ele chega.
+    const aba = (chamar || acao.dataset.acao === "chamar") ? window.open("", "_blank") : null;
+    if (aba) aba.opener = null;
     try {
-      if (chamar) await API.admin.fila.chamarProximo(Number(chamar.dataset.chamar));
+      let resp;
+      if (chamar) resp = await API.admin.fila.chamarProximo(Number(chamar.dataset.chamar));
       else {
         const seletor = acao.dataset.escolhe && acao.closest(".pf-card").querySelector(".pf-quem");
         const quem = acao.dataset.barbeiro || (seletor && seletor.value);
-        await API.admin.fila.acao(acao.dataset.id, acao.dataset.acao, quem ? Number(quem) : null);
+        resp = await API.admin.fila.acao(acao.dataset.id, acao.dataset.acao, quem ? Number(quem) : null);
+      }
+      if (aba) {
+        if (resp && resp.whatsapp) aba.location.href = resp.whatsapp;
+        else aba.close();
       }
       await atualizarFila();
     } catch (e) {
+      if (aba) aba.close();
       erro.textContent = e.message;
       botao.disabled = false;
     }

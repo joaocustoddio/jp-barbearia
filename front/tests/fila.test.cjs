@@ -110,7 +110,7 @@ test('site: dia de fila mostra o caminho da fila', async t => {
     }
     return {barbeiro_id: 2, dias};
   };
-  const {page} = await pagina(t, 'index.html', {
+  const {page} = await pagina(t, 'agendar.html', {
     'GET /api/servicos': [{id:1, nome:'Corte', preco:40, duracao_min:30}],
     'GET /api/barbeiros': [{id:2, nome:'Rian'}],
     'GET /api/horarios-disponiveis-periodo': todosDeFila,
@@ -154,6 +154,8 @@ test('fila: escolher barbeiro e entrar', async t => {
   await page.locator('#fila-telefone').fill('11988887777');
   await page.getByRole('button', {name:'Entrar na fila'}).click();
   await page.getByText('3º').waitFor();
+  await page.getByText('Quando chegar sua vez, o barbeiro te chama no WhatsApp.', {exact:false}).waitFor();
+  await page.getByText('Depois de chamado, você tem 10 min pra chegar.', {exact:false}).waitFor();
   const post = requisicoes.find(r => r.method === 'POST' && r.url.pathname === '/api/fila');
   assert.deepEqual(post.body, {nome:'Ana', telefone:'11988887777', servico_id:1, barbeiro_id:2});
   assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('fila_token'))).token, 'tok');
@@ -170,7 +172,8 @@ test('fila: quem entra ganha um link próprio', async t => {
   await page.getByRole('button', {name:'Entrar na fila'}).click();
   await page.getByText('1º').waitFor();
   assert.match(page.url(), /fila\.html\?t=tok$/);
-  await page.getByRole('button', {name:'Copiar meu link'}).waitFor();
+  // O lugar se acha pelo WhatsApp: ninguém precisa copiar link.
+  assert.equal(await page.getByRole('button', {name:'Copiar meu link'}).count(), 0);
 });
 
 test('fila: link próprio abre o lugar em outro navegador', async t => {
@@ -194,10 +197,58 @@ test('fila: posição e espera de quem já está na fila', async t => {
   assert.equal(await page.getByText('Já vem vindo').count(), 0);
 });
 
-test('fila: perto mostra "Já vem vindo"', async t => {
+test('fila: Já vem vindo com 15 min', async t => {
   const {page} = await pagina(t, 'fila.html',
-    {'GET /api/fila/tok': situacao({posicao:3, a_frente:2, espera_min:20})}, comToken());
+    {'GET /api/fila/tok': situacao({posicao:5, a_frente:4, espera_min:15})}, comToken());
   await page.getByText('Já vem vindo').waitFor();
+});
+
+test('fila: sem Já vem vindo com 20 min', async t => {
+  const {page} = await pagina(t, 'fila.html',
+    {'GET /api/fila/tok': situacao({posicao:2, a_frente:1, espera_min:20})}, comToken());
+  await page.getByText('1 na sua frente · uns 20 min').waitFor();
+  assert.equal(await page.getByText('Já vem vindo').count(), 0);
+});
+
+test('fila: ache seu lugar pelo WhatsApp', async t => {
+  const {page, requisicoes} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': filaHoje, 'GET /api/servicos': servicos,
+    'POST /api/fila/recuperar': {token:'tok'}, 'GET /api/fila/tok': situacao(),
+  });
+  assert.equal(await page.locator('#fila-achar-telefone').isVisible(), false, 'fechado até tocar no link');
+  await page.getByRole('button', {name:'Já está na fila? Ache seu lugar'}).click();
+  await page.locator('#fila-achar-telefone').fill('(11) 98888-7777');
+  await page.getByRole('button', {name:'Achar meu lugar'}).click();
+  await page.getByText('4º').waitFor();
+  const post = requisicoes.find(r => r.url.pathname === '/api/fila/recuperar');
+  assert.deepEqual(post.body, {telefone:'(11) 98888-7777'});
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('fila_token'))).token, 'tok');
+});
+
+test('fila: ache seu lugar não encontrado', async t => {
+  const {page} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': filaHoje, 'GET /api/servicos': servicos,
+    'POST /api/fila/recuperar': {__status:404, json:{erro:'Não achamos esse WhatsApp na fila de hoje.'}},
+  });
+  await page.getByRole('button', {name:'Já está na fila? Ache seu lugar'}).click();
+  await page.locator('#fila-achar-telefone').fill('11988887777');
+  await page.getByRole('button', {name:'Achar meu lugar'}).click();
+  await page.getByText('Não achamos esse WhatsApp na fila de hoje.').waitFor();
+});
+
+test('fila: telefone repetido oferece Ver minha posição', async t => {
+  const {page, requisicoes} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': filaHoje, 'GET /api/servicos': servicos,
+    'POST /api/fila': {__status:409, json:{erro:'Esse telefone já está na fila. Abra o link que você recebeu ou saia da fila antes de entrar de novo.'}},
+    'POST /api/fila/recuperar': {token:'tok'}, 'GET /api/fila/tok': situacao(),
+  });
+  await page.locator('#fila-nome').fill('Ana');
+  await page.locator('#fila-telefone').fill('11988887777');
+  await page.getByRole('button', {name:'Entrar na fila'}).click();
+  await page.getByRole('button', {name:'Ver minha posição'}).click();
+  await page.getByText('4º').waitFor();
+  const post = requisicoes.find(r => r.url.pathname === '/api/fila/recuperar');
+  assert.deepEqual(post.body, {telefone:'11988887777'});
 });
 
 test('fila: chamado mostra "É sua vez!"', async t => {
@@ -207,6 +258,36 @@ test('fila: chamado mostra "É sua vez!"', async t => {
   await page.getByText('Você tem até 10:10 para chegar').waitFor();
 });
 
+const chamado = () => situacao({status:'chamado', posicao:1, a_frente:0, chamado_em:'2099-01-01T10:00:00-03:00'});
+
+test('fila: chamado pode desistir, com confirmação', async t => {
+  const {page, requisicoes} = await pagina(t, 'fila.html', {
+    'GET /api/fila/tok': chamado(), 'POST /api/fila/tok/sair': {mensagem:'ok'},
+  }, comToken());
+  await page.getByRole('button', {name:'Desistir'}).dblclick();
+  await new Promise(r => setTimeout(r, 700));
+  assert.equal(requisicoes.filter(r => r.method === 'POST').length, 0, 'toque duplo não desiste');
+  await page.getByRole('button', {name:'Sim, desistir'}).click();
+  await page.getByText('Você saiu da fila').waitFor();
+  assert.equal(requisicoes.filter(r => r.url.pathname === '/api/fila/tok/sair').length, 1);
+});
+
+test('fila: Estou indo avisa o barbeiro e ainda deixa desistir', async t => {
+  const {page, requisicoes} = await pagina(t, 'fila.html', {
+    'GET /api/fila/tok': chamado(), 'POST /api/fila/tok/indo': {mensagem:'ok'},
+  }, comToken());
+  await page.getByRole('button', {name:'Estou indo'}).click();
+  await page.getByText('Te esperamos!').waitFor();
+  await page.getByRole('button', {name:'Desistir'}).waitFor();
+  assert.equal(requisicoes.filter(r => r.url.pathname === '/api/fila/tok/indo').length, 1);
+});
+
+test('fila: sem o botão Ativar aviso sonoro', async t => {
+  const {page} = await pagina(t, 'fila.html', {'GET /api/fila/tok': situacao()}, comToken());
+  await page.getByText('4º').waitFor();
+  assert.equal(await page.getByRole('button', {name:'Ativar aviso sonoro'}).count(), 0);
+});
+
 test('fila: sair pede confirmação na página', async t => {
   const {page, requisicoes} = await pagina(t, 'fila.html', {
     'GET /api/fila/tok': situacao(), 'POST /api/fila/tok/sair': {mensagem:'ok'},
@@ -214,9 +295,20 @@ test('fila: sair pede confirmação na página', async t => {
   }, comToken());
   await page.getByRole('button', {name:'Sair da fila'}).click();
   assert.equal(requisicoes.filter(r => r.method === 'POST').length, 0);
+  await new Promise(r => setTimeout(r, 600));   // toque duplo (< 0,5 s) não confirma
   await page.getByRole('button', {name:'Sim, sair da fila'}).click();
   await page.getByText('Você saiu da fila').waitFor();
   assert.equal(requisicoes.filter(r => r.url.pathname === '/api/fila/tok/sair').length, 1);
+});
+
+test('fila: toque duplo em Sair da fila não tira da fila', async t => {
+  const {page, requisicoes} = await pagina(t, 'fila.html', {
+    'GET /api/fila/tok': situacao(), 'POST /api/fila/tok/sair': {mensagem:'ok'},
+  }, comToken());
+  await page.getByRole('button', {name:'Sair da fila'}).dblclick();
+  await new Promise(r => setTimeout(r, 800));
+  assert.equal(requisicoes.filter(r => r.method === 'POST').length, 0);
+  await page.getByText('4º').waitFor();
 });
 
 test('fila: link velho', async t => {
@@ -242,6 +334,7 @@ test('fila: fora do dia', async t => {
   });
   await page.getByText('Hoje o atendimento é com horário marcado').waitFor();
   assert.equal(await page.locator('#fila-nome').count(), 0);
+  assert.equal(await page.getByRole('link', {name:'Agendar horário'}).first().getAttribute('href'), 'agendar.html');
 });
 
 test('fila: antes de abrir diz quando abre', async t => {
@@ -266,6 +359,18 @@ test('fila: fora do dia mostra o próximo dia de fila', async t => {
   await page.getByText('A fila online começa em 21/12').waitFor();
 });
 
+test('fila: fora do dia lista todos os dias de fila', async t => {
+  const {page} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': {dia_de_fila:false, fechado_hoje:false, proximo_dia_de_fila:'2026-12-22',
+      dias_fila:['2026-12-22','2026-12-23','2026-12-24','2026-12-29','2026-12-30'],
+      barbeiros:[], qualquer_um:{aberta:false}},
+    'GET /api/servicos': servicos,
+  });
+  await page.getByRole('heading', {name:'Fila de fim de ano'}).waitFor();
+  await page.getByText('A fila online funciona nos dias 22, 23, 24, 29 e 30/12. Nos outros dias, marque seu horário pelo site.').waitFor();
+  assert.equal(await page.getByRole('heading', {name:'Fila agora'}).count(), 0);
+});
+
 test('fila: domingo no meio do período', async t => {
   const {page} = await pagina(t, 'fila.html', {
     'GET /api/fila/hoje': {dia_de_fila:false, fechado_hoje:true, proximo_dia_de_fila:'2026-12-28',
@@ -277,7 +382,7 @@ test('fila: domingo no meio do período', async t => {
 });
 
 test('site: cartão da fila no topo', async t => {
-  const {page} = await pagina(t, 'index.html', {
+  const {page} = await pagina(t, 'agendar.html', {
     'GET /api/fila/hoje': filaHoje, 'GET /api/servicos': servicos, 'GET /api/barbeiros': [],
   });
   const link = page.getByRole('link', {name:'Entrar na fila'});
@@ -304,13 +409,52 @@ test('painel fila: chamar próximo abre o WhatsApp', async t => {
     'POST /api/admin/fila/chamar-proximo': () => { estado.chamado = true;
       return {lugar: lugarFila({status:'chamado', atendido_por:2}), whatsapp: wa}; },
   }, comoAdmin('barbeiro'));
+  await page.context().route('https://wa.me/**', r => r.fulfill({body: 'whatsapp'}));
   await page.evaluate(() => renderFila());
-  await page.getByRole('button', {name:'Chamar próximo'}).click();
+  const [aba] = await Promise.all([page.waitForEvent('popup'),
+    page.getByRole('button', {name:'Chamar próximo'}).click()]);
+  await aba.waitForURL(wa);
   const link = page.getByRole('link', {name:'WhatsApp'});
   await link.waitFor();
   assert.equal(await link.getAttribute('href'), wa);
   const post = requisicoes.find(r => r.url.pathname === '/api/admin/fila/chamar-proximo');
   assert.deepEqual(post.body, {barbeiro_id:2});
+});
+
+test('painel fila: Chamar do cliente é verde e já abre o WhatsApp', async t => {
+  const wa = 'https://wa.me/5511988887777?text=Fala';
+  const {page} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': listagem([lugarFila({barbeiro_id:2})]),
+    'POST /api/admin/fila/5/chamar': {lugar: lugarFila({status:'chamado', atendido_por:2}), whatsapp: wa},
+  }, comoAdmin('barbeiro'));
+  await page.context().route('https://wa.me/**', r => r.fulfill({body: 'whatsapp'}));
+  await page.evaluate(() => renderFila());
+  const chamar = page.locator('.pf-card', {hasText:'Ana'}).getByRole('button', {name:'Chamar', exact:true});
+  assert.match(await chamar.getAttribute('class'), /pf-wa/);
+  assert.ok((await chamar.boundingBox()).height >= 40);
+  const [aba] = await Promise.all([page.waitForEvent('popup'), chamar.click()]);
+  await aba.waitForURL(wa);
+});
+
+test('painel fila: sem telefone, a aba do WhatsApp fecha sozinha', async t => {
+  const {page} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': listagem([lugarFila({barbeiro_id:2})]),
+    'POST /api/admin/fila/5/chamar': {lugar: lugarFila({status:'chamado', atendido_por:2}), whatsapp: null},
+  }, comoAdmin('barbeiro'));
+  await page.evaluate(() => renderFila());
+  const [aba] = await Promise.all([page.waitForEvent('popup'),
+    page.locator('.pf-card', {hasText:'Ana'}).getByRole('button', {name:'Chamar', exact:true}).click()]);
+  // Num computador lento a aba pode fechar antes de o teste começar a esperar.
+  if (!aba.isClosed()) await aba.waitForEvent('close');
+});
+
+test('painel fila: mostra quem avisou que está indo', async t => {
+  const {page} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': listagem([lugarFila({status: 'chamado', atendido_por: 2, chamado_em: agoraISO(2),
+      confirmou_em: agoraISO(1)})]),
+  }, comoAdmin('barbeiro'));
+  await page.evaluate(() => renderFila());
+  await page.locator('.pf-chamado').getByText('Está indo').waitFor();
 });
 
 test('painel fila: começar e concluir', async t => {
@@ -408,3 +552,15 @@ test('painel fila: pôr na fila sem telefone', async t => {
   const post = requisicoes.find(r => r.method === 'POST' && r.url.pathname === '/api/admin/fila');
   assert.deepEqual(post.body, {nome:'Seu Zé', servico_id:1, barbeiro_id:null});
 });
+
+for (const papel of ['master', 'barbeiro']) {
+  test(`painel no celular pequeno (360): as abas do ${papel} cabem`, async t => {
+    const {page} = await pagina(t, 'admin.html', {'GET /api/admin/fila': listagem([])}, comoAdmin(papel));
+    await page.setViewportSize({width: 360, height: 740});
+    await page.locator('.abas-linha .aba').first().waitFor();
+    const m = await page.$eval('.abas-linha', (l) => ({rola: l.scrollWidth, cabe: l.clientWidth,
+      abas: l.querySelectorAll('.aba').length}));
+    assert.equal(m.abas, 6);
+    assert.ok(m.rola <= m.cabe, JSON.stringify(m));
+  });
+}

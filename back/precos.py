@@ -2,7 +2,7 @@
 from decimal import Decimal, InvalidOperation
 
 
-CATALOGO_SQL = '''SELECT s.id, s.nome, s.ativo, s.imagem,
+CATALOGO_SQL = '''SELECT s.id, s.nome, s.ativo, s.imagem, s.categoria,
         COALESCE((SELECT v.valor_centavos FROM servico_vigencias v
                   WHERE v.servico_id = s.id AND v.inicio <= %s
                   ORDER BY v.inicio DESC LIMIT 1), CAST(ROUND(CAST(s.preco AS NUMERIC) * 100) AS INTEGER)) AS valor_centavos,

@@ -28,44 +28,7 @@ const ICONES = {
   vazio: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg>`
 };
 
-/* =====================================================
-   DE ONDE VEIO O CLIENTE
-
-   O anúncio manda pra cá com ?utm_source=meta&utm_campaign=novembro.
-   A pessoa chega, navega, e só agenda minutos depois — às vezes no dia
-   seguinte. Por isso a origem é guardada no aparelho e enviada junto com o
-   agendamento, em vez de lida da URL na hora de confirmar (ali ela já se
-   perdeu, porque o site troca de passo sem recarregar).
-
-   Janela de 30 dias e sempre o ÚLTIMO clique: é o mesmo critério que as
-   plataformas de anúncio usam, então o número do painel conversa com o delas.
-   ===================================================== */
-const CHAVE_ORIGEM = "origem_visita";
-const DIAS_ORIGEM = 30;
-
-function guardarOrigem() {
-  try {
-    const url = new URLSearchParams(location.search);
-    const fonte = (url.get("utm_source") || "").trim().slice(0, 40);
-    if (!fonte) return;                       // visita direta não apaga a origem anterior
-    localStorage.setItem(CHAVE_ORIGEM, JSON.stringify({
-      origem: fonte,
-      campanha: (url.get("utm_campaign") || "").trim().slice(0, 60),
-      em: Date.now(),
-    }));
-  } catch (_) { /* navegador sem storage: segue sem medir */ }
-}
-
-function origemDaVisita() {
-  try {
-    const salvo = JSON.parse(localStorage.getItem(CHAVE_ORIGEM));
-    if (!salvo || !salvo.origem) return {};
-    if (Date.now() - salvo.em > DIAS_ORIGEM * 86400000) return {};
-    return { origem: salvo.origem, campanha: salvo.campanha || "" };
-  } catch (_) { return {}; }
-}
-
-guardarOrigem();
+/* A origem do anúncio (guardarOrigem / origemDaVisita) mora no origem.js. */
 
 /* -------------------- Descrições auxiliares (a API não guarda descrição) -------------------- */
 const DESCRICOES_SERVICO = {
@@ -211,49 +174,58 @@ function mostrarErro(container, mensagem, aoTentarNovamente) {
 async function renderPassoServico() {
   elConteudo.innerHTML = cabecalhoPasso("Escolha o serviço", "Selecione o que você deseja hoje");
 
+  const filtro = document.createElement("div");
+  filtro.className = "filtro-chips";
+  filtro.setAttribute("role", "group");
+  filtro.setAttribute("aria-label", "Filtrar serviços");
   const lista = document.createElement("div");
   lista.className = "lista-cards";
   mostrarCarregando(lista);
+  elConteudo.appendChild(filtro);
   elConteudo.appendChild(lista);
 
   try {
     const servicos = await carregarServicos();
-    lista.innerHTML = "";
-
-    servicos.forEach((s) => {
-      const card = document.createElement("button");
-      card.className = "card-opcao";
-      const icone = s.imagem
-        ? `<div class="card-icone card-icone-foto"><img src="img/${s.imagem}" alt="${s.nome}" loading="lazy"></div>`
-        : `<div class="card-icone">${ICONES.tesoura}</div>`;
-      card.innerHTML = `
-        ${icone}
-        <div class="card-corpo">
-          <div class="card-titulo-linha">
-            <span class="card-nome">${s.nome}</span>
+    montarFiltroServicos(filtro, servicos, (visiveis) => {
+      lista.innerHTML = "";
+      visiveis.forEach((s) => {
+        const card = document.createElement("button");
+        card.className = "card-opcao";
+        const icone = s.imagem
+          ? `<div class="card-icone card-icone-foto"><img src="img/${s.imagem}" alt="${s.nome}" loading="lazy"></div>`
+          : `<div class="card-icone">${ICONES.tesoura}</div>`;
+        card.innerHTML = `
+          ${icone}
+          <div class="card-corpo">
+            <div class="card-titulo-linha">
+              <span class="card-nome">${s.nome}</span>
+            </div>
+            <div class="card-meta">${ICONES.relogio} ${s.duracao_min} min</div>
+            <div class="card-desc">${descricaoServico(s.nome)}</div>
           </div>
-          <div class="card-meta">${ICONES.relogio} ${s.duracao_min} min</div>
-          <div class="card-desc">${descricaoServico(s.nome)}</div>
-        </div>
-        <div class="card-direita">
-          <span class="card-preco">R$ ${s.preco.toFixed(2).replace(".", ",")}</span>
-          <span class="card-seta">${ICONES.seta}</span>
-        </div>
-      `;
-      card.addEventListener("click", () => {
-        state.servico = s;
-        pixel("ViewContent", {
-          content_name: s.nome, content_type: "product",
-          value: Number(s.preco) || 0, currency: "BRL",
-        });
-        avancarPara(1);
+          <div class="card-direita">
+            <span class="card-preco">R$ ${s.preco.toFixed(2).replace(".", ",")}</span>
+            <span class="card-seta">${ICONES.seta}</span>
+          </div>
+        `;
+        card.addEventListener("click", () => escolherServico(s));
+        lista.appendChild(card);
       });
-      lista.appendChild(card);
     });
   } catch (erro) {
     lista.innerHTML = "";
     mostrarErro(elConteudo, erro.message);
   }
+}
+
+
+function escolherServico(s) {
+  state.servico = s;
+  pixel("ViewContent", {
+    content_name: s.nome, content_type: "product",
+    value: Number(s.preco) || 0, currency: "BRL",
+  });
+  avancarPara(1);
 }
 
 
@@ -1025,119 +997,37 @@ async function carregarHorarios(data, barbeiroId) {
 }
 
 
-/* =====================================================
-   CANCELAMENTO PELO CLIENTE (pelo telefone)
-   Reaproveita os helpers do wizard (cabeçalho, voltar, carregando).
-   ===================================================== */
-function abrirCancelamento() {
-  elStepper.style.display = "none";     // esconde a barra de passos
-  renderCancelamento();
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-function voltarAoAgendamento() {
-  elStepper.style.display = "";         // mostra a barra de passos de novo
-  renderTudo();
-}
-
-function renderCancelamento() {
-  elConteudo.innerHTML = "";
-  elConteudo.appendChild(botaoVoltar(voltarAoAgendamento));
-  elConteudo.insertAdjacentHTML("beforeend",
-    cabecalhoPasso("Meus agendamentos", "Informe seu telefone para ver seus horários marcados"));
-
-  const bloco = document.createElement("div");
-  bloco.className = "bloco-cancelar";
-  bloco.innerHTML = `
-    <div class="campo-cancelar" style="flex-direction:column;">
-      <input type="tel" id="canc-telefone" class="campo-input" placeholder="Telefone com DDD (ex: 11999998888)" />
-      <button class="btn btn-primario" id="canc-buscar">Buscar</button>
-    </div>
-    <p class="login-erro canc-erro" id="canc-erro"></p>
-    <div id="canc-lista"></div>
-  `;
-  elConteudo.appendChild(bloco);
-
-  const input = document.getElementById("canc-telefone");
-  document.getElementById("canc-buscar").addEventListener("click", buscarAgendamentosCancelar);
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter") buscarAgendamentosCancelar(); });
-  input.focus();
-}
-
-async function buscarAgendamentosCancelar() {
-  const input = document.getElementById("canc-telefone");
-  const erroEl = document.getElementById("canc-erro");
-  const lista = document.getElementById("canc-lista");
-  erroEl.textContent = "";
-  lista.innerHTML = "";
-  const tel = input.value.trim();
-  if (!/^\d{10,11}$/.test(tel.replace(/\D/g, ""))) {
-    erroEl.textContent = "Digite um telefone válido com DDD.";
-    return;
-  }
-  mostrarCarregando(lista, "Buscando seus agendamentos...");
-  try {
-    const ags = await API.consultarAgendamentos(tel);
-    renderListaCancelar(ags, tel);
-  } catch (erro) {
-    lista.innerHTML = "";
-    erroEl.textContent = erro.message || "Não foi possível buscar seus agendamentos.";
-  }
-}
-
-function renderListaCancelar(ags, telefone) {
-  const lista = document.getElementById("canc-lista");
-  if (!ags.length) {
-    lista.innerHTML = `<div class="canc-vazio">${ICONES.vazio}<span>Nenhum agendamento futuro encontrado para esse telefone.</span></div>`;
-    return;
-  }
-  lista.innerHTML = ags.map((a) => `
-    <div class="canc-item" data-item="${a.id}">
-      <div class="canc-item-info">
-        <strong>${formatarDataBR(a.data)} às ${a.hora.slice(0, 5)}</strong>
-        <span>${escaparHtml(a.servico_nome)} · ${escaparHtml(a.barbeiro_nome)}</span>
-      </div>
-      <button class="btn-cancelar-item" data-cancelar="${a.id}">Cancelar</button>
-    </div>
-  `).join("");
-
-  lista.querySelectorAll("[data-cancelar]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      if (!confirm("Cancelar este agendamento? Essa ação não pode ser desfeita.")) return;
-      btn.disabled = true;
-      btn.textContent = "...";
-      try {
-        await API.cancelarAgendamentoCliente(Number(btn.dataset.cancelar), telefone);
-        const item = btn.closest(".canc-item");
-        item.classList.add("cancelado");
-        btn.remove();
-        item.querySelector(".canc-item-info").insertAdjacentHTML("beforeend",
-          `<span class="canc-ok">Cancelado ✓</span>`);
-      } catch (erro) {
-        btn.disabled = false;
-        btn.textContent = "Cancelar";
-        alert(erro.message || "Não foi possível cancelar.");
-      }
-    });
-  });
-}
+/* O cancelamento pelo cliente mora em meus.html (meus.js). */
 
 /* =====================================================
    START
    ===================================================== */
-document.getElementById("link-cancelar").addEventListener("click", (e) => {
-  e.preventDefault();
-  abrirCancelamento();
-});
-renderTudo();
+montarLayout("agendar");
+
+// Vindo do Início com o serviço escolhido (agendar.html?servico=ID): já começa
+// no passo do barbeiro. Serviço que não existe mais: começa do passo 1.
+(async function iniciarAgendar() {
+  const id = Number(new URLSearchParams(location.search).get("servico"));
+  // Tira o ?servico= do endereço: o "OK" do fim recarrega a página e não pode
+  // recomeçar com o serviço do cliente anterior (nem contar ViewContent de novo).
+  if (new URLSearchParams(location.search).has("servico")) {
+    try { history.replaceState(null, "", "agendar.html"); } catch (_) { /* segue igual */ }
+  }
+  if (id) {
+    try {
+      const escolhido = (await carregarServicos()).find((s) => s.id === id);
+      if (escolhido) { escolherServico(escolhido); return; }
+    } catch (_) { /* sem catálogo: o passo 1 mostra o erro */ }
+  }
+  renderTudo();
+})();
 
 // Dia de fila (fim de ano): avisa no topo e leva pra fila. Se a consulta
 // falhar, o site segue como sempre — o aviso é um atalho, não uma trava.
 API.fila.hoje().then((r) => {
+  mostrarAlertaFila(r || { periodo: null });
   if (!r || !r.dia_de_fila) return;
-  const topo = document.querySelector(".topbar");
-  if (!topo) return;
-  topo.insertAdjacentHTML("afterend",
+  elStepper.insertAdjacentHTML("beforebegin",
     '<a class="banner-fila" href="fila.html">Hoje é por ordem de chegada. '
     + '<strong>Entrar na fila</strong></a>');
 }).catch(() => {});

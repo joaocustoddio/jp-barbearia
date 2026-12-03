@@ -136,7 +136,14 @@ back/          o cérebro (Python)
   tests/           91 testes automáticos
 
 front/         as telas (HTML/CSS/JS)
-  index.html     site do cliente
+  index.html     site do cliente: página inicial (inicio.js)
+  agendar.html   marcar horário, passo a passo (script.js)
+  meus.html      meus horários: consultar e cancelar (meus.js)
+  fila.html      fila dos dias de fim de ano (fila.js)
+  tema.css       visual das páginas do cliente (usa as cores do style.css)
+  layout.js      topo, barra de baixo, WhatsApp e rodapé das páginas do cliente
+  alerta.js      janela avisando dos dias de fila
+  origem.js      guarda de qual anúncio o cliente veio
   admin.html     painel do barbeiro
 
 .github/       tarefas automáticas (avisos e lembretes)
@@ -184,6 +191,29 @@ Coisas que o sistema faz de propósito e podem parecer bug:
 - Depois de chamado, o cliente tem **10 min** (`TOLERANCIA_FILA_MINUTOS`). Ninguém sai sozinho: o barbeiro marca "Não veio".
 - **Deu problema num dia de fila?** Apague o período em Dias de fila: a agenda normal volta na hora.
 - Detalhes em `docs/superpowers/specs/2026-11-27-fila-online-design.md`.
+
+### Ver o site e o painel sem banco (modo demonstração)
+
+```bash
+python ferramentas/demo.py                 # dia normal (fila em 22, 23, 24, 29 e 30/12)
+python ferramentas/demo.py --dia-de-fila   # hoje é dia de fila
+```
+
+Abre em http://127.0.0.1:5000/index.html com **dados de exemplo, só na memória**:
+nada vai pro banco, pro Telegram, pro e-mail nem pra produção. O painel fica em
+http://127.0.0.1:5000/admin.html: usuário `dono`, `rian` ou `salao`, qualquer senha.
+A fila é uma só: o cliente entra pelo site, o barbeiro chama no painel e a página
+do cliente mostra "É sua vez!". No painel funcionam a Fila, a Agenda e o cartão
+Dias de fila (Gerenciar → Expediente); as outras abas abrem vazias.
+**Não rode `back/app.py` direto pra isso**:
+ele usa o `.env`, que aponta pro banco de produção.
+
+### Textos do site e filtro de serviços
+
+- **Textos da página inicial** ("Como funciona", "Regras da casa", "Dúvidas") ficam direto no `front/index.html`.
+- **Texto do alerta dos dias de fila:** `front/alerta.js`. As datas vêm do cadastro Dias de fila.
+- **Categoria de cada serviço** (filtro Cortes, Barba, Combos, Química, Extras): `categoria_por_nome` em `back/database.py`. Ela vale para os serviços que ainda não têm categoria; para mudar a de um serviço que já tem, altere direto no banco ou peça ao Claude.
+- **WhatsApp e Instagram** do botão flutuante e do rodapé: no topo do `front/layout.js`.
 
 Quase tudo isso é ajustável por variável de ambiente — veja `back/.env.example`.
 

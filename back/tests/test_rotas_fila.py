@@ -156,6 +156,47 @@ def test_hoje_domingo_dentro_do_periodo(cliente, ambiente, monkeypatch):
     assert corpo["proximo_dia_de_fila"] == "2026-12-28"
 
 
+PERIODO = {"inicio": "2026-12-21", "fim": "2026-12-31"}
+
+
+def test_hoje_traz_periodo_fora_do_dia(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(fila_dados, "dia_de_fila", lambda c, d: False)
+    monkeypatch.setattr(fila_dados, "periodo_vigente", lambda c, hoje: PERIODO)
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    assert corpo["periodo"] == PERIODO
+
+
+def test_hoje_traz_periodo_no_dia_de_fila(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(fila_dados, "periodo_vigente", lambda c, hoje: PERIODO)
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    assert corpo["dia_de_fila"] is True
+    assert corpo["periodo"] == PERIODO
+
+
+def test_hoje_sem_periodo(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(fila_dados, "dia_de_fila", lambda c, d: False)
+    monkeypatch.setattr(fila_dados, "periodo_vigente", lambda c, hoje: None)
+    assert json.loads(cliente.get("/api/fila/hoje").data)["periodo"] is None
+
+
+def test_periodo_vigente_pega_o_que_ainda_nao_acabou():
+    class C:
+        def __init__(self):
+            self.sql = None
+
+        def execute(self, sql, params=None):
+            self.sql, self.params = " ".join(sql.split()).lower(), params
+
+            class R:
+                def fetchone(self_inner):
+                    return {"inicio": "2026-12-21", "fim": "2026-12-31"}
+            return R()
+    c = C()
+    assert fila_dados.periodo_vigente(c, "2026-12-01") == PERIODO
+    assert "fim >= %s" in c.sql and "order by inicio" in c.sql
+    assert c.params == ("2026-12-01",)
+
+
 def test_hoje_barbeiro_de_folga(cliente, ambiente):
     ambiente["dia"] = dia(barbeiros=[barbeiro(1)])
     corpo = json.loads(cliente.get("/api/fila/hoje").data)
@@ -360,6 +401,103 @@ def test_limite_de_entrada_e_por_telefone(cliente, ambiente, limite_ligado):
     assert 429 not in codigos
 
 
+def recuperar(cliente, telefone):
+    r = cliente.post("/api/fila/recuperar", json={"telefone": telefone})
+    return r.status_code, json.loads(r.data)
+
+
+def test_recuperar_com_mascara(cliente, ambiente, monkeypatch):
+    vistos = []
+
+    def achar(c, data, tel):
+        vistos.append((data, tel))
+        return "tok-da-ana"
+    monkeypatch.setattr(fila_dados, "token_ativo_por_telefone", achar)
+    status, corpo = recuperar(cliente, "(11) 98888-7777")
+    assert status == 200
+    assert corpo == {"token": "tok-da-ana"}
+    assert vistos == [(HOJE.isoformat(), TEL)]
+
+
+def test_recuperar_sem_lugar_404(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(fila_dados, "token_ativo_por_telefone", lambda c, d, t: None)
+    status, corpo = recuperar(cliente, TEL)
+    assert status == 404
+    assert corpo["erro"] == "Não achamos esse WhatsApp na fila de hoje."
+
+
+def test_recuperar_telefone_invalido_400(cliente, ambiente):
+    assert recuperar(cliente, "12")[0] == 400
+    assert recuperar(cliente, "")[0] == 400
+
+
+def test_token_ativo_so_aguardando_ou_chamado_de_hoje():
+    class C:
+        def execute(self, sql, params=None):
+            self.sql, self.params = " ".join(sql.split()).lower(), params
+
+            class R:
+                def fetchone(self_inner):
+                    return {"token": "t1"}
+            return R()
+    c = C()
+    assert fila_dados.token_ativo_por_telefone(c, "2026-12-21", TEL) == "t1"
+    assert "status in ('aguardando', 'chamado')" in c.sql
+    assert c.params == ("2026-12-21", TEL)
+
+
+def test_recuperar_limite_e_por_telefone(cliente, ambiente, monkeypatch, limite_ligado):
+    monkeypatch.setattr(fila_dados, "token_ativo_por_telefone", lambda c, d, t: None)
+    codigos = [recuperar(cliente, f"119888877{i:02d}")[0] for i in range(8)]
+    assert 429 not in codigos
+    mesmos = [recuperar(cliente, TEL)[0] for _ in range(6)]
+    assert mesmos[-1] == 429
+
+
+def test_recuperar_tem_teto_geral_contra_varredura(cliente, ambiente, monkeypatch, limite_ligado):
+    """Por telefone, cada número tem 5 tentativas; mas varrer uma lista de números
+    (cada um com um token que permite tirar a pessoa da fila) precisa de um teto."""
+    monkeypatch.setattr(fila_dados, "token_ativo_por_telefone", lambda c, d, t: None)
+    codigos = [recuperar(cliente, f"1198{i:07d}")[0] for i in range(61)]
+    assert codigos[-1] == 429
+
+
+def test_hoje_traz_os_proximos_dias_de_fila(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(fila_dados, "dia_de_fila", lambda c, d: False)
+    monkeypatch.setattr(fila_dados, "proximos_dias_de_fila", lambda c, desde: ["2026-12-22", "2026-12-29"])
+    assert json.loads(cliente.get("/api/fila/hoje").data)["dias_fila"] == ["2026-12-22", "2026-12-29"]
+
+
+def test_proximos_dias_de_fila_pula_dia_fechado(monkeypatch):
+    # 27/12/2026 é domingo: mesmo dentro de um período, não é dia de fila.
+    monkeypatch.setattr(fila_dados, "dias_de_fila",
+                        lambda c, i, f: {"2026-12-22", "2026-12-27", "2026-12-29"})
+    assert fila_dados.proximos_dias_de_fila(None, "2026-12-01") == ["2026-12-22", "2026-12-29"]
+
+
+def test_estou_indo_marca_o_lugar_chamado(cliente, ambiente, monkeypatch):
+    marcados = []
+    monkeypatch.setattr(fila_dados, "buscar_por_token", lambda c, t: registro(status="chamado"))
+    monkeypatch.setattr(fila_dados, "marcar_indo", lambda c, lugar_id: marcados.append(lugar_id))
+    assert cliente.post("/api/fila/tok/indo").status_code == 200
+    assert marcados == [2]
+
+
+def test_estou_indo_so_vale_para_chamado(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(fila_dados, "buscar_por_token", lambda c, t: registro(status="aguardando"))
+    monkeypatch.setattr(fila_dados, "marcar_indo", lambda c, lugar_id: None)
+    assert cliente.post("/api/fila/tok/indo").status_code == 409
+    monkeypatch.setattr(fila_dados, "buscar_por_token", lambda c, t: None)
+    assert cliente.post("/api/fila/tok/indo").status_code == 404
+
+
+def test_painel_mostra_quem_esta_indo(cliente, painel):
+    painel["adicionar"](1, status="chamado", atendido_por=1)
+    painel["regs"][1]["confirmou_em"] = datetime(2026, 12, 22, 10, 2, tzinfo=timezone.utc)
+    lugar = json.loads(cliente.get("/api/admin/fila", headers=cabecalho()).data)["lugares"][0]
+    assert lugar["confirmou_em"].startswith("2026-12-22T10:02")
+
+
 def test_sair_token_inexistente(cliente, ambiente, monkeypatch):
     monkeypatch.setattr(fila_dados, "buscar_por_token", lambda c, t: None)
     assert cliente.post("/api/fila/abc/sair").status_code == 404
@@ -449,6 +587,27 @@ def test_listagem_traz_whatsapp_do_chamado(cliente, painel):
     assert "wa.me" in lugares[0]["whatsapp"]
     assert "Rian" in lugares[0]["whatsapp"]
     assert lugares[1]["whatsapp"] is None
+
+
+def test_whatsapp_leva_o_link_do_lugar_no_site_do_painel(cliente, painel):
+    from urllib.parse import unquote
+    painel["adicionar"](1, nome="Ana Paula")
+    painel["regs"][1]["token"] = "tok-ana"
+    r = cliente.post("/api/admin/fila/chamar-proximo", json={"barbeiro_id": 1},
+                     headers={**cabecalho(), "Origin": "https://jp.exemplo.com"})
+    texto = unquote(json.loads(r.data)["whatsapp"])
+    assert texto.endswith("Você tem 10 min pra chegar. Veja sua vez: https://jp.exemplo.com/fila.html?t=tok-ana")
+    lugares = json.loads(cliente.get("/api/admin/fila", headers={**cabecalho(), "Origin": "https://jp.exemplo.com"}).data)["lugares"]
+    assert "fila.html?t=tok-ana" in unquote(lugares[0]["whatsapp"])
+
+
+def test_whatsapp_sem_link_quando_a_origem_nao_e_um_site(cliente, painel):
+    from urllib.parse import unquote
+    painel["adicionar"](1)
+    painel["regs"][1]["token"] = "tok-ana"
+    r = cliente.post("/api/admin/fila/chamar-proximo", json={"barbeiro_id": 1},
+                     headers={**cabecalho(), "Origin": "null"})
+    assert unquote(json.loads(r.data)["whatsapp"]).endswith("Você tem 10 min pra chegar.")
 
 
 def test_listagem_traz_o_nome_de_todos_os_barbeiros(cliente, painel):

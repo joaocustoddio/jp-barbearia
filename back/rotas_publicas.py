@@ -9,16 +9,17 @@ de banco por lá (monkeypatch em app.get_connection / app.horario_efetivo).
 """
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import request, jsonify
 
 from agendamentos import _data_br, _processar_novo_agendamento
-from config import agora_br, FUSO_BR, data_hoje
+from config import agora_br, FUSO_BR, NOMES_DIAS, data_hoje
+from horarios import hhmm_para_min
 from precos import catalogo_na_data
 from database import get_connection
 from extensoes import app, limiter
-from validacoes import validar_telefone
+from validacoes import dia_fechado, horario_do_dia, validar_telefone
 import notificacoes
 
 
@@ -46,6 +47,30 @@ def listar_barbeiros():
     ).fetchall()
     conn.close()
     return jsonify([dict(b) for b in barbeiros])
+
+
+@app.route("/api/funcionamento", methods=["GET"])
+def funcionamento():
+    """Horário da BARBEARIA (não de cada barbeiro): hoje e a semana, pra
+    página inicial. Mesmas regras de horario_do_dia e DIAS_FECHADOS."""
+    hoje = data_hoje()
+    agora = agora_br()
+    agora_min = agora.hour * 60 + agora.minute
+
+    def do_dia(data):
+        iso = data.isoformat()
+        fechado = dia_fechado(iso)[0]
+        abertura, fechamento = horario_do_dia(iso)
+        return {"fechado": fechado, "abertura": None if fechado else abertura,
+                "fechamento": None if fechado else fechamento}
+
+    info = do_dia(hoje)
+    aberto = (not info["fechado"]
+              and hhmm_para_min(info["abertura"]) <= agora_min < hhmm_para_min(info["fechamento"]))
+    segunda = hoje - timedelta(days=hoje.weekday())
+    semana = [dict(do_dia(segunda + timedelta(days=i)), dia=NOMES_DIAS[i]) for i in range(7)]
+    return jsonify({"hoje": dict(info, data=hoje.isoformat(), aberto_agora=aberto),
+                    "semana": semana})
 
 
 @app.route("/api/agendamentos", methods=["POST"])

@@ -1,0 +1,109 @@
+/* =====================================================
+   alerta.js — janela avisando dos dias de fila (fim de ano).
+
+   As datas vêm do cadastro "Dias de fila" do painel (/api/fila/hoje → periodo).
+   - Antes do período: dois itens, preços de fim de ano (enquanto valerem) e os
+     dias de fila sem horário marcado. Uma vez por pessoa por período.
+   - Durante: "Hoje o atendimento é por ordem de chegada" → Entrar na fila.
+     Uma vez por pessoa por dia.
+   Sem período, ou depois do fim, não aparece. Se a API falhar, não aparece.
+   ===================================================== */
+
+function hojeLocalISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function diaMesBR(iso) {
+  const [, m, d] = String(iso).split("-");
+  return `${d}/${m}`;
+}
+
+/** ["2026-12-22","2026-12-23","2026-12-29"] → "22, 23 e 29/12"; virando o mês: "30, 31/12 e 02/01". */
+function datasDeFila(dias) {
+  const partes = dias.map((iso, i) => {
+    const [, m, d] = iso.split("-");
+    const proximo = dias[i + 1];
+    return proximo && proximo.split("-")[1] === m ? d : `${d}/${m}`;
+  });
+  return partes.length > 1 ? `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}` : partes[0];
+}
+
+// Preços de fim de ano: cadastrados no painel (Preços → "Válido a partir de").
+// Aqui é só o aviso; depois do fim a frase some sozinha.
+const PRECOS_FIM_DE_ANO = { inicio: "2026-12-14", fim: "2026-12-30" };
+
+/** "De 14/12 a 30/12" enquanto os preços de fim de ano valem; depois, "". */
+function avisoDePrecos(hoje) {
+  if (hoje > PRECOS_FIM_DE_ANO.fim) return "";
+  return `De ${diaMesBR(PRECOS_FIM_DE_ANO.inicio)} a ${diaMesBR(PRECOS_FIM_DE_ANO.fim)}`;
+}
+
+function alertaJaVisto(chave) {
+  try { return localStorage.getItem(chave) === "1"; } catch (_) { return false; }
+}
+
+function marcarAlertaVisto(chave) {
+  try { localStorage.setItem(chave, "1"); } catch (_) { /* aba anônima: aparece de novo, tudo bem */ }
+}
+
+/** hojeFila: resposta de /api/fila/hoje, se a página já buscou (evita outra chamada). */
+async function mostrarAlertaFila(hojeFila) {
+  let r = hojeFila;
+  if (!r) {
+    try { r = await API.fila.hoje(); } catch (_) { return; }
+  }
+  const periodo = r && r.periodo;
+  if (!periodo) return;
+  const hoje = hojeLocalISO();
+  if (hoje > periodo.fim) return;
+
+  const durante = !!r.dia_de_fila;
+  const chave = durante ? `alerta-fila-${periodo.inicio}-${hoje}` : `alerta-fila-${periodo.inicio}`;
+  if (alertaJaVisto(chave)) return;
+
+  const conteudo = durante
+    ? {
+        titulo: "Hoje é dia de fila",
+        corpo: "<p>Hoje o atendimento é por ordem de chegada. Entre na fila pelo celular e acompanhe sua vez.</p>",
+        acoes: `<a class="botao" href="fila.html" data-fecha>Entrar na fila</a>
+                <button class="botao secundario" type="button" data-fecha>Agora não</button>`,
+      }
+    : {
+        titulo: "Fim de ano na JP",
+        corpo: `<ul class="alerta-itens">
+            ${avisoDePrecos(hoje) ? `<li><b>Preços de fim de ano</b><span>${avisoDePrecos(hoje)}.</span></li>` : ""}
+            <li><b>Fila por ordem de chegada</b><span>${(r.dias_fila && r.dias_fila.length)
+              ? `Nos dias ${datasDeFila(r.dias_fila)}`
+              : `De ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)}`}, sem hora marcada. No dia, entre na fila pelo site.</span></li>
+          </ul>`,
+        acoes: `<button class="botao" type="button" data-fecha>Entendi</button>
+                <a class="botao secundario" href="index.html#como-funciona" data-fecha>Como funciona a fila</a>`,
+      };
+
+  const antes = document.activeElement;
+  const fundo = document.createElement("div");
+  fundo.className = "alerta-fundo";
+  fundo.innerHTML = `
+    <div class="alerta-caixa" role="dialog" aria-modal="true" aria-labelledby="alerta-titulo">
+      <button class="alerta-fechar" type="button" aria-label="Fechar" data-fecha>&times;</button>
+      <h2 id="alerta-titulo">${conteudo.titulo}</h2>
+      ${conteudo.corpo}
+      <div class="alerta-acoes">${conteudo.acoes}</div>
+    </div>`;
+  document.body.appendChild(fundo);
+
+  function fechar() {
+    marcarAlertaVisto(chave);
+    document.removeEventListener("keydown", aoTeclar);
+    fundo.remove();
+    if (antes && antes.focus) antes.focus();
+  }
+  function aoTeclar(ev) { if (ev.key === "Escape") fechar(); }
+
+  fundo.addEventListener("click", (ev) => {
+    if (ev.target === fundo || ev.target.closest("[data-fecha]")) fechar();
+  });
+  document.addEventListener("keydown", aoTeclar);
+  fundo.querySelector(".alerta-acoes > *").focus();
+}

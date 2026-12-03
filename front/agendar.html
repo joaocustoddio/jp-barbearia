@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Agendar — JP Barbearia</title>
+  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="tema.css?v=8" />
+  <link rel="icon" type="image/png" href="img/favicon.PNG">
+
+  <!-- App instalável (PWA): ícone na tela do celular e abertura em tela cheia -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0a0c11" />
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="JP Barbearia" />
+  <!-- Pixel da Meta (ver index.html). Sem ele o agendamento segue funcionando. -->
+  <script src="medicao.js?v=3"></script>
+  <script>window.pixel = window.pixel || function () {};</script>
+</head>
+<body class="tema-novo">
+  <main class="pagina-conteudo">
+    <p class="olho" style="margin-top:18px">Agendar</p>
+    <nav class="stepper" id="stepper" aria-label="Etapas do agendamento"></nav>
+    <div class="step-content" id="step-content"></div>
+    <p class="texto-suave" style="margin-top:20px">Já marcou? <a href="meus.html">Ver meus horários</a></p>
+  </main>
+
+  <script src="mockData.js?v=7"></script>
+  <script src="api.js?v=40"></script>
+  <script src="origem.js?v=1"></script>
+  <script src="layout.js?v=2"></script>
+  <script src="alerta.js?v=5"></script>
+  <script src="catalogo.js?v=1"></script>
+  <script src="script.js?v=34"></script>
+
+  <!-- Registra o service worker (habilita instalar como app e uso offline) -->
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").catch(() => { /* sem app offline, segue normal */ });
+      });
+    }
+  </script>
+</body>
+</html>
