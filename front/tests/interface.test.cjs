@@ -193,6 +193,15 @@ test('datas de fila: dias soltos e virada de mês', async t => {
   assert.equal(await page.evaluate(() => datasDeFila(['2099-12-22'])), '22/12');
 });
 
+test('alerta: avisa dos preços de fim de ano até 30/12', async t => {
+  const inicio = dataISO(20), fim = dataISO(30);
+  const {page} = await pagina(t, 'tests/fixtures/moldura.html', {'GET /api/fila/hoje': comPeriodo(inicio, fim)});
+  await page.getByRole('dialog').getByRole('heading', {name: 'Fim de ano na JP'}).waitFor();
+  assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-03')), 'De 14/12 a 30/12 os preços mudam. ');
+  assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-30')), 'De 14/12 a 30/12 os preços mudam. ');
+  assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-31')), '');
+});
+
 test('alerta e início com os dias de fila soltos', async t => {
   const hoje = {...comPeriodo(dataISO(20), dataISO(30)), dias_fila: ['2099-12-22','2099-12-23','2099-12-24','2099-12-29','2099-12-30']};
   const {page} = await pagina(t, 'index.html', apiInicio({'GET /api/fila/hoje': hoje}));

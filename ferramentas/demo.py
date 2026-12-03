@@ -153,7 +153,7 @@ def whatsapp(lugar):
         return None
     primeiro = lugar["nome"].split(" ")[0]
     texto = (f"Fala, {primeiro}! Chegou sua vez na JP Barbearia com o {NOMES.get(lugar['atendido_por'], '')}. "
-             f"Você tem {TOLERANCIA} min pra chegar.")
+             f"Você tem {TOLERANCIA} min pra chegar. Veja sua vez: http://127.0.0.1:{PORTA}/fila.html?t={lugar['token']}")
     return f"https://wa.me/55{lugar['telefone']}?text={quote(texto)}"
 
 

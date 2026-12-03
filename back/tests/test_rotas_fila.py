@@ -589,6 +589,27 @@ def test_listagem_traz_whatsapp_do_chamado(cliente, painel):
     assert lugares[1]["whatsapp"] is None
 
 
+def test_whatsapp_leva_o_link_do_lugar_no_site_do_painel(cliente, painel):
+    from urllib.parse import unquote
+    painel["adicionar"](1, nome="Ana Paula")
+    painel["regs"][1]["token"] = "tok-ana"
+    r = cliente.post("/api/admin/fila/chamar-proximo", json={"barbeiro_id": 1},
+                     headers={**cabecalho(), "Origin": "https://jp.exemplo.com"})
+    texto = unquote(json.loads(r.data)["whatsapp"])
+    assert texto.endswith("Você tem 10 min pra chegar. Veja sua vez: https://jp.exemplo.com/fila.html?t=tok-ana")
+    lugares = json.loads(cliente.get("/api/admin/fila", headers={**cabecalho(), "Origin": "https://jp.exemplo.com"}).data)["lugares"]
+    assert "fila.html?t=tok-ana" in unquote(lugares[0]["whatsapp"])
+
+
+def test_whatsapp_sem_link_quando_a_origem_nao_e_um_site(cliente, painel):
+    from urllib.parse import unquote
+    painel["adicionar"](1)
+    painel["regs"][1]["token"] = "tok-ana"
+    r = cliente.post("/api/admin/fila/chamar-proximo", json={"barbeiro_id": 1},
+                     headers={**cabecalho(), "Origin": "null"})
+    assert unquote(json.loads(r.data)["whatsapp"]).endswith("Você tem 10 min pra chegar.")
+
+
 def test_listagem_traz_o_nome_de_todos_os_barbeiros(cliente, painel):
     corpo = json.loads(cliente.get("/api/admin/fila", headers=cabecalho()).data)
     assert corpo["nomes"] == {"1": "JP", "2": "Rian", "3": "Gabriel"}

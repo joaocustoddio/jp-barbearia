@@ -2,8 +2,8 @@
    alerta.js — janela avisando dos dias de fila (fim de ano).
 
    As datas vêm do cadastro "Dias de fila" do painel (/api/fila/hoje → periodo).
-   - Antes do período: avisa que não haverá horário marcado. Uma vez por pessoa
-     por período.
+   - Antes do período: avisa que não haverá horário marcado (e dos preços de fim
+     de ano, enquanto valerem). Uma vez por pessoa por período.
    - Durante: "Hoje o atendimento é por ordem de chegada" → Entrar na fila.
      Uma vez por pessoa por dia.
    Sem período, ou depois do fim, não aparece. Se a API falhar, não aparece.
@@ -27,6 +27,15 @@ function datasDeFila(dias) {
     return proximo && proximo.split("-")[1] === m ? d : `${d}/${m}`;
   });
   return partes.length > 1 ? `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}` : partes[0];
+}
+
+// Preços de fim de ano: cadastrados no painel (Preços → "Válido a partir de").
+// Aqui é só o aviso; depois do fim a frase some sozinha.
+const PRECOS_FIM_DE_ANO = { inicio: "2026-12-14", fim: "2026-12-30" };
+
+function avisoDePrecos(hoje) {
+  if (hoje > PRECOS_FIM_DE_ANO.fim) return "";
+  return `De ${diaMesBR(PRECOS_FIM_DE_ANO.inicio)} a ${diaMesBR(PRECOS_FIM_DE_ANO.fim)} os preços mudam. `;
 }
 
 function alertaJaVisto(chave) {
@@ -60,8 +69,8 @@ async function mostrarAlertaFila(hojeFila) {
                 <button class="botao secundario" type="button" data-fecha>Agora não</button>`,
       }
     : {
-        titulo: "Fim de ano por ordem de chegada",
-        texto: ((r.dias_fila && r.dias_fila.length)
+        titulo: "Fim de ano na JP",
+        texto: avisoDePrecos(hoje) + ((r.dias_fila && r.dias_fila.length)
                  ? `Nos dias ${datasDeFila(r.dias_fila)} não teremos horário marcado. `
                  : `De ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)} não teremos horário marcado. `)
              + "O atendimento será por ordem de chegada: no dia, entre na fila pelo site e acompanhe sua vez pelo celular.",

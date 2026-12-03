@@ -344,7 +344,19 @@ def _whatsapp(reg, nome_barbeiro):
     primeiro = (reg.get("nome") or "").strip().split(" ")[0] or "tudo bem"
     mensagem = (f"Fala, {primeiro}! Chegou sua vez na JP Barbearia com o {nome_barbeiro}. "
                 f"Você tem {TOLERANCIA_FILA_MIN} min pra chegar.")
+    link = _link_do_lugar(reg.get("token"))
+    if link:
+        mensagem += f" Veja sua vez: {link}"
     return notificacoes.link_whatsapp(telefone, mensagem)
+
+
+def _link_do_lugar(token):
+    """Página do lugar do cliente ("É sua vez!" + "Estou indo"). O painel mora no
+    mesmo site que o cliente usa, então o endereço vem do Origin de quem chamou."""
+    origem = request.headers.get("Origin", "")
+    if not token or not re.fullmatch(r"https?://[\w.-]+(:\d+)?", origem):
+        return None
+    return f"{origem}/fila.html?t={token}"
 
 
 def _serializar(reg, estimativa=None):

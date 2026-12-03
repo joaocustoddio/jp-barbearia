@@ -235,7 +235,7 @@ def inserir_lugar(conn, *, data, nome, telefone, servico_id, duracao_min, barbei
 _SELECT_LUGAR = """
     SELECT fila.id, fila.data, fila.status, fila.barbeiro_id, fila.atendido_por,
            fila.chamado_em, fila.confirmou_em, fila.duracao_min, fila.nome, fila.telefone, fila.servico_id,
-           fila.entrou_em, fila.agendamento_id, fila.origem,
+           fila.entrou_em, fila.agendamento_id, fila.origem, fila.token,
            servicos.nome AS servico, b1.nome AS barbeiro_nome, b2.nome AS atendido_por_nome
     FROM fila
     JOIN servicos ON servicos.id = fila.servico_id
