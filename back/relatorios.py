@@ -394,3 +394,54 @@ def contagem_dia():
         "barbeiros": barbeiros,
         "totais": totais
     })
+
+
+@app.route("/api/admin/meus-cortes", methods=["GET"])
+@token_requerido
+def meus_cortes():
+    """
+    A tela "Meus cortes" do barbeiro: os cortes dele de ?inicio= a ?fim=
+    (AAAA-MM-DD; um dia ou a semana) e quanto ele ganha em cada um, com a
+    comissão gravada no atendimento. Não manda preço cheio nem soma da casa.
+    Só barbeiro: o dono tem a Contagem e o Dashboard, o salão não vê dinheiro.
+    """
+    escopo = barbeiro_do_escopo()
+    if escopo is None or not pode_ver_valores():
+        return jsonify({"erro": "Tela só do barbeiro."}), 403
+
+    try:
+        inicio = date.fromisoformat(request.args.get("inicio", ""))
+        fim = date.fromisoformat(request.args.get("fim", ""))
+    except ValueError:
+        return jsonify({"erro": "Informe inicio e fim no formato AAAA-MM-DD."}), 400
+    # Até um mês: a tela pede um dia ou a semana; faixa maior é engano.
+    if fim < inicio or (fim - inicio).days > 31:
+        return jsonify({"erro": "Período inválido."}), 400
+
+    conn = get_connection()
+    linhas = conn.execute("""
+        SELECT agendamentos.data, agendamentos.hora,
+               clientes.nome AS cliente_nome, servicos.nome AS servico_nome,
+               CAST(COALESCE(agendamentos.valor_centavos / 100.0, CAST(servicos.preco AS NUMERIC))
+                    * COALESCE(agendamentos.comissao_pct, barbeiros.comissao_pct) / 100.0 AS FLOAT8) AS ganho
+        FROM agendamentos
+        JOIN clientes  ON agendamentos.cliente_id  = clientes.id
+        JOIN servicos  ON agendamentos.servico_id  = servicos.id
+        JOIN barbeiros ON agendamentos.barbeiro_id = barbeiros.id
+        WHERE agendamentos.barbeiro_id = %s
+          AND agendamentos.data BETWEEN %s AND %s
+          AND agendamentos.status != 'cancelado'
+        ORDER BY agendamentos.data DESC, agendamentos.hora
+    """, (escopo, inicio.isoformat(), fim.isoformat())).fetchall()
+    conn.close()
+
+    cortes = [{"data": l["data"], "hora": l["hora"], "cliente_nome": l["cliente_nome"],
+               "servico_nome": l["servico_nome"], "ganho": round(float(l["ganho"] or 0), 2)}
+              for l in linhas]
+    return jsonify({
+        "inicio": inicio.isoformat(),
+        "fim": fim.isoformat(),
+        "cortes": cortes,
+        "quantidade": len(cortes),
+        "total_ganho": round(sum(c["ganho"] for c in cortes), 2),
+    })

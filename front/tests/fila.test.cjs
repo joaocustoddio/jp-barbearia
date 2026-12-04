@@ -591,6 +591,6 @@ test('painel: no dia de fila a Fila vai pra frente da barra e abre primeiro', as
   }, comoAdmin('barbeiro'));
   await page.locator('#painel-fila').waitFor();
   const barra = await page.locator('.barra .aba').allInnerTexts();
-  assert.deepEqual(barra.map(s => s.trim()), ['Fila', 'Agenda', 'Caderninho', 'Meus ganhos', 'Mais']);
+  assert.deepEqual(barra.map(s => s.trim()), ['Fila', 'Agenda', 'Caderninho', 'Meus cortes', 'Mais']);
   assert.equal(await page.locator('.barra .aba.ativa').innerText(), 'Fila');
 });

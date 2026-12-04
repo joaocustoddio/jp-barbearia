@@ -164,7 +164,7 @@ btnMinhaSenha.addEventListener("click", async () => {
    ===================================================== */
 // Telas por papel, na ordem da barra:
 // - master: tudo (dono)
-// - barbeiro: só o dele; dinheiro, só a comissão ("Meus ganhos")
+// - barbeiro: só o dele; dinheiro, só a comissão ("Meus cortes")
 // - salao: tablet compartilhado — agenda de todos + contagem SÓ com quantidade
 // `barra: true` = fica na barra de baixo (no máximo 4, o 5º lugar é o "Mais").
 // O resto vai pra gaveta "Mais"; `gestao: true` entra lá embaixo do título
@@ -188,7 +188,7 @@ const ABAS_POR_PAPEL = {
     { chave: "agenda_dia", rotulo: "Agenda",      barra: true },
     { chave: "caderninho", rotulo: "Caderninho",  barra: true },
     { chave: "fila",       rotulo: "Fila",        barra: true },
-    { chave: "contagem",   rotulo: "Meus ganhos", barra: true },
+    { chave: "contagem",   rotulo: "Meus cortes", barra: true },
     { chave: "almoco",     rotulo: "Almoço" },
     { chave: "horarios",   rotulo: "Ausência" }
   ],
@@ -675,11 +675,12 @@ function servicosResumo(b) {
 }
 
 async function renderContagem() {
+  // Barbeiro tem a tela dele: os cortes e quanto ganha, sem faturamento da casa.
+  if (API.admin.papel() === "barbeiro") return renderMeusCortes();
   const data = dataContagem || hojeISO();
-  const ehBarbeiro = API.admin.papel() === "barbeiro";
   elConteudo.innerHTML = `
-    <h2 class="secao-titulo">${ehBarbeiro ? "Meus ganhos" : "Contagem"}</h2>
-    <p class="secao-subtitulo">${ehBarbeiro ? "O que você recebe no dia" : "Fechamento do dia"}</p>
+    <h2 class="secao-titulo">Contagem</h2>
+    <p class="secao-subtitulo">Fechamento do dia</p>
 
     <div class="form-linha">
       <div class="form-grupo">
@@ -734,26 +735,6 @@ async function renderContagem() {
       return;
     }
 
-    if (r.so_comissao) {
-      // Barbeiro: quantos atendeu, o que fez e o que recebe. O faturamento e a
-      // parte da barbearia são do dono (o servidor nem manda).
-      const b = r.barbeiros[0];
-      corpo.innerHTML = `
-        <div class="ganhos">
-          <div class="ganhos-valor">
-            <span class="resumo-rotulo">Você recebe${b.comissao_pct != null ? ` (${b.comissao_pct}%)` : ""}</span>
-            <strong>${formatarMoeda(b.barbeiro_recebe)}</strong>
-          </div>
-          <div class="ganhos-clientes">
-            <span class="resumo-rotulo">Clientes</span>
-            <strong>${b.clientes}</strong>
-          </div>
-          ${servicosResumo(b) ? `<div class="contagem-servicos ganhos-servicos">${servicosResumo(b)}</div>` : ""}
-        </div>
-      `;
-      return;
-    }
-
     // master: tabela completa com valores
     corpo.innerHTML = `
       <div class="tabela-wrap">
@@ -797,6 +778,98 @@ async function renderContagem() {
            (serviços + produtos). Produtos não entram na comissão do barbeiro.</p>`
         : ""}
     `;
+  } catch (erro) {
+    const msg = tratarErro(erro);
+    if (msg !== null) corpo.innerHTML = `<div class="painel-erro">${escapeHTML(msg)}</div>`;
+  }
+}
+
+
+/* =====================================================
+   SEÇÃO: MEUS CORTES (só barbeiro)
+   Os cortes do dia, da semana ou de um dia escolhido e quanto ele ganha em
+   cada um. O servidor já manda só a parte dele (nada de preço cheio).
+   ===================================================== */
+let periodoCortes = "hoje";   // "hoje" | "semana" | "dia"
+let diaCortes = "";           // usado quando periodoCortes === "dia"
+
+const NOMES_DIA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+function diaDaSemana(iso) {
+  const [a, m, d] = iso.split("-").map(Number);
+  return new Date(a, m - 1, d).getDay();
+}
+function ddmmDe(iso) { return iso.slice(8, 10) + "/" + iso.slice(5, 7); }
+
+async function renderMeusCortes() {
+  const hoje = hojeISO();
+  const segunda = addDiasISO(hoje, -((diaDaSemana(hoje) + 6) % 7));
+  const [inicio, fim] = periodoCortes === "semana" ? [segunda, hoje]
+    : (periodoCortes === "dia" && diaCortes) ? [diaCortes, diaCortes] : [hoje, hoje];
+  const quando = periodoCortes === "semana" ? "na semana"
+    : inicio === hoje ? "hoje" : `em ${ddmmDe(inicio)}`;
+
+  elConteudo.innerHTML = `
+    <h2 class="secao-titulo">Meus cortes</h2>
+    <p class="secao-subtitulo">O que você fez e quanto ganha</p>
+    <div class="cortes-filtro">
+      <button type="button" class="chip-filtro${periodoCortes === "hoje" ? " ativo" : ""}" data-periodo="hoje">Hoje</button>
+      <button type="button" class="chip-filtro${periodoCortes === "semana" ? " ativo" : ""}" data-periodo="semana">Semana</button>
+      <input type="date" id="cortes-dia" class="campo-input${periodoCortes === "dia" ? " ativo" : ""}"
+             aria-label="Escolher o dia" value="${periodoCortes === "dia" ? diaCortes : ""}" />
+    </div>
+    <div id="cortes-corpo">${carregando()}</div>
+  `;
+
+  elConteudo.querySelectorAll("[data-periodo]").forEach((b) => b.addEventListener("click", () => {
+    periodoCortes = b.dataset.periodo;
+    renderMeusCortes();
+  }));
+  const campoDia = document.getElementById("cortes-dia");
+  campoDia.addEventListener("change", () => {
+    if (!campoDia.value) return;
+    periodoCortes = "dia";
+    diaCortes = campoDia.value;
+    renderMeusCortes();
+  });
+
+  const corpo = document.getElementById("cortes-corpo");
+  try {
+    const r = await API.admin.meusCortes(inicio, fim);
+    const resumo = `
+      <div class="ganhos">
+        <div class="ganhos-valor">
+          <span class="resumo-rotulo">Você ganha ${quando}</span>
+          <strong>${formatarMoeda(r.total_ganho)}</strong>
+        </div>
+        <div class="ganhos-clientes">
+          <span class="resumo-rotulo">Cortes</span>
+          <strong>${r.quantidade}</strong>
+        </div>
+      </div>`;
+    if (!r.cortes.length) {
+      corpo.innerHTML = resumo + vazio("Nenhum corte nesse período.");
+      return;
+    }
+    // Agrupa por dia (o servidor já manda do dia mais novo pro mais velho).
+    const dias = [];
+    r.cortes.forEach((c) => {
+      const ultimo = dias[dias.length - 1];
+      if (ultimo && ultimo.data === c.data) ultimo.cortes.push(c);
+      else dias.push({ data: c.data, cortes: [c] });
+    });
+    corpo.innerHTML = resumo + dias.map((d) => `
+      <section class="cortes-dia">
+        <h3 class="cortes-dia-titulo">
+          <span>${NOMES_DIA[diaDaSemana(d.data)]}, ${ddmmDe(d.data)}</span>
+          <span>${d.cortes.length} ${d.cortes.length === 1 ? "corte" : "cortes"} · ${formatarMoeda(d.cortes.reduce((s, c) => s + c.ganho, 0))}</span>
+        </h3>
+        ${d.cortes.map((c) => `
+          <div class="corte-linha">
+            <span class="corte-hora">${escapeHTML(c.hora)}</span>
+            <span class="corte-info"><b>${escapeHTML(c.cliente_nome)}</b><small>${escapeHTML(c.servico_nome)}</small></span>
+            <span class="corte-ganho">${formatarMoeda(c.ganho)}</span>
+          </div>`).join("")}
+      </section>`).join("");
   } catch (erro) {
     const msg = tratarErro(erro);
     if (msg !== null) corpo.innerHTML = `<div class="painel-erro">${escapeHTML(msg)}</div>`;

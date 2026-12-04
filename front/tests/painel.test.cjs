@@ -38,10 +38,10 @@ test('barra do dono: 4 telas + Mais; Mais abre Almoço e o Gerenciar', async t =
   assert.equal(await page.locator('.barra .aba.ativa').innerText(), 'Fila');
 });
 
-test('barra do barbeiro: Meus ganhos na barra, Almoço e Ausência no Mais', async t => {
+test('barra do barbeiro: Meus cortes na barra, Almoço e Ausência no Mais', async t => {
   const {page} = await pagina(t, 'admin.html', {}, como('barbeiro', 'Rian'));
   await page.locator('.barra .aba').first().waitFor();
-  assert.deepEqual(await textos(page.locator('.barra .aba')), ['Agenda', 'Caderninho', 'Fila', 'Meus ganhos', 'Mais']);
+  assert.deepEqual(await textos(page.locator('.barra .aba')), ['Agenda', 'Caderninho', 'Fila', 'Meus cortes', 'Mais']);
   await page.getByRole('button', {name: 'Mais'}).click();
   assert.deepEqual(await textos(page.locator('#mais-folha .mais-item')), ['Almoço', 'Ausência']);
   assert.equal(await page.locator('.mais-titulo').count(), 0);   // nada de Gerenciar
@@ -153,19 +153,70 @@ test('agenda do barbeiro com API antiga (sem comissão): não mostra conta errad
   assert.doesNotMatch(await resumo.innerText(), /Você ganha|Total do dia/i);
 });
 
-test('Meus ganhos: só o que o barbeiro recebe e quantos atendeu', async t => {
-  const {page} = await pagina(t, 'admin.html', {
-    'GET /api/admin/contagem': {data: hoje, ver_valores: true, so_comissao: true,
-      barbeiros: [{barbeiro_id: 2, barbeiro_nome: 'Rian', clientes: 3, comissao_pct: 60, barbeiro_recebe: 84,
-        servicos: [{nome: 'Degradê', quantidade: 2}, {nome: 'Barba', quantidade: 1}]}],
-      totais: {clientes: 3}},
+// Segunda-feira da semana de hoje, como o painel calcula.
+function segunda() {
+  const [a, m, d] = hoje.split('-').map(Number);
+  const dow = (new Date(a, m - 1, d).getDay() + 6) % 7;
+  return dataISO(-dow);
+}
+
+const cortes = (inicio, fim) => ({inicio, fim, quantidade: 3, total_ganho: 63,
+  cortes: [
+    {data: fim, hora: '10:00', cliente_nome: 'Bruno', servico_nome: 'Corte + Barba', ganho: 30},
+    {data: fim, hora: '16:00', cliente_nome: 'Pedro', servico_nome: 'Degradê', ganho: 21},
+    {data: '2026-11-30', hora: '09:00', cliente_nome: 'Carlos', servico_nome: 'Barba', ganho: 12},
+  ]});
+
+test('Meus cortes: hoje, semana e um dia escolhido, com o que ele ganha em cada corte', async t => {
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/meus-cortes': (req, u) => cortes(u.searchParams.get('inicio'), u.searchParams.get('fim')),
   }, como('barbeiro', 'Rian'));
-  await page.getByRole('button', {name: 'Meus ganhos'}).click();
-  await page.locator('.ganhos').waitFor();
-  const texto = await page.locator('#contagem-corpo').innerText();
-  assert.match(texto, /Você recebe \(60%\)\s*R\$\s*84,00/i);
-  assert.match(texto, /Clientes\s*3/i);
-  assert.match(texto, /2× Degradê/);
-  assert.doesNotMatch(texto, /Barbearia|Total|Produtos/i);
-  await foto(page, 'painel-meus-ganhos.png');
+  await page.getByRole('button', {name: 'Meus cortes'}).click();
+  await page.locator('.corte-linha').first().waitFor();
+  const pedidos = () => requisicoes.filter(r => r.url.pathname === '/api/admin/meus-cortes')
+    .map(r => [r.url.searchParams.get('inicio'), r.url.searchParams.get('fim')]);
+  assert.deepEqual(pedidos().at(-1), [hoje, hoje]);
+  const texto = await page.locator('#cortes-corpo').innerText();
+  assert.match(texto, /Você ganha hoje\s*R\$\s*63,00/i);
+  assert.match(texto, /Cortes\s*3/i);
+  assert.match(texto, /10:00\s*Bruno\s*Corte \+ Barba\s*R\$\s*30,00/);
+  assert.match(texto, /Segunda, 30\/11\s*1 corte · R\$\s*12,00/);
+  assert.equal(await page.locator('.cortes-dia').count(), 2);
+  await foto(page, 'painel-meus-cortes.png');
+
+  await page.getByRole('button', {name: 'Semana'}).click();
+  await page.getByText('Você ganha na semana').waitFor();
+  assert.deepEqual(pedidos().at(-1), [segunda(), hoje]);
+  assert.equal(await page.locator('.chip-filtro.ativo').innerText(), 'Semana');
+
+  await page.getByLabel('Escolher o dia').fill('2026-11-20');
+  await page.getByText('Você ganha em 20/11').waitFor();
+  assert.deepEqual(pedidos().at(-1), ['2026-11-20', '2026-11-20']);
+  assert.equal(await page.locator('.chip-filtro.ativo').count(), 0);
+
+  await page.getByRole('button', {name: 'Hoje'}).click();
+  await page.getByText('Você ganha hoje').waitFor();
+  assert.deepEqual(pedidos().at(-1), [hoje, hoje]);
+});
+
+test('Meus cortes: dia sem corte', async t => {
+  const {page} = await pagina(t, 'admin.html', {
+    'GET /api/admin/meus-cortes': {inicio: hoje, fim: hoje, quantidade: 0, total_ganho: 0, cortes: []},
+  }, como('barbeiro', 'Rian'));
+  await page.getByRole('button', {name: 'Meus cortes'}).click();
+  await page.getByText('Nenhum corte nesse período.').waitFor();
+  assert.match(await page.locator('#cortes-corpo').innerText(), /R\$\s*0,00/);
+});
+
+test('Contagem do dono continua com a tabela completa', async t => {
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/contagem': {data: hoje, ver_valores: true, so_comissao: false,
+      barbeiros: [{barbeiro_id: 2, barbeiro_nome: 'Rian', clientes: 1, total: 50, comissao_pct: 60,
+        barbeiro_recebe: 30, barbearia_recebe: 20, produtos: 0, produtos_qtd: 0, total_geral: 50, servicos: []}],
+      totais: {clientes: 1, total: 50, barbeiro_recebe: 30, barbearia_recebe: 20, produtos: 0, total_geral: 50}},
+  }, como('master', 'JP'));
+  await page.getByRole('button', {name: 'Contagem'}).click();
+  await page.locator('#contagem-corpo table').waitFor();
+  assert.match(await page.locator('#contagem-corpo').innerText(), /Barbearia/i);
+  assert.equal(requisicoes.filter(r => r.url.pathname === '/api/admin/meus-cortes').length, 0);
 });

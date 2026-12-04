@@ -398,6 +398,11 @@ const API = (() => {
         return requestAuth(`/api/admin/contagem${qs}`);
       },
 
+      /** GET /api/admin/meus-cortes?inicio=&fim= → cortes do barbeiro e quanto ele ganha */
+      meusCortes(inicio, fim) {
+        return requestAuth("/api/admin/meus-cortes?" + new URLSearchParams({ inicio, fim }));
+      },
+
       /** PUT /api/admin/barbeiros/:id/login → master cria/edita login do barbeiro */
       definirLoginBarbeiro(id, usuario, senha) {
         return requestAuth(`/api/admin/barbeiros/${id}/login`, {

@@ -279,7 +279,7 @@
   height: 22px;
 }
 
-/* Celular pequeno: 5 itens de ~72px; "Meus ganhos" e "Caderninho" só cabem
+/* Celular pequeno: 5 itens de ~72px; "Meus cortes" e "Caderninho" só cabem
    inteiros com a letra um pouco menor. */
 @media (max-width: 380px) {
   .aba { font-size: 10.5px; letter-spacing: -0.1px; }
@@ -1836,12 +1836,12 @@ table.tabela .btn-mini {
 }
 
 /* =====================================================
-   ADIÇÕES — resumo do dia e "Meus ganhos"
+   ADIÇÕES — resumo do dia e "Meus cortes"
    (bloco separado de propósito: fácil de achar e ajustar.
     Usa só as variáveis já existentes, nada de cor solta.)
    ===================================================== */
 
-/* "Meus ganhos" do barbeiro: o valor dele em destaque, sem faturamento da casa */
+/* "Meus cortes" do barbeiro: o valor dele em destaque, sem faturamento da casa */
 .ganhos {
   display: grid;
   grid-template-columns: 2fr 1fr;
@@ -1871,8 +1871,92 @@ table.tabela .btn-mini {
   color: var(--acento);
 }
 
-.ganhos-servicos {
-  grid-column: 1 / -1;
+.cortes-filtro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.cortes-filtro .chip-filtro {
+  min-height: 44px;
+  padding: 0 18px;
+}
+
+.cortes-filtro .campo-input {
+  margin: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  flex: 1 1 150px;
+  max-width: 200px;
+}
+
+.cortes-filtro .campo-input.ativo {
+  border-color: var(--acento);
+}
+
+.cortes-dia {
+  margin-top: 18px;
+}
+
+.cortes-dia-titulo {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--borda);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--acento);
+}
+
+.cortes-dia-titulo span:last-child {
+  color: var(--texto-suave);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.corte-linha {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--borda);
+}
+
+.corte-hora {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--texto-suave);
+  flex-shrink: 0;
+  width: 44px;
+}
+
+.corte-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.corte-info b,
+.corte-info small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.corte-info small {
+  color: var(--texto-suave);
+  font-size: 13px;
+}
+
+.corte-ganho {
+  font-weight: 700;
+  color: var(--acento);
+  white-space: nowrap;
 }
 
 /* Faixa de resumo acima da agenda do dia */
