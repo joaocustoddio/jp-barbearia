@@ -216,12 +216,6 @@ def test_comissao_usa_o_pct_do_barbeiro_no_banco(cliente, monkeypatch):
     assert "status != 'cancelado'" in sql[0]
 
 
-def test_barbeiro_nao_recebe_lucro_nem_comissoes(cliente, monkeypatch):
-    """É o número da casa. Some da RESPOSTA, não só da tela."""
-    _, corpo, _ = pedir(cliente, monkeypatch, papel="barbeiro", barbeiro_id=3,
-                        faturamento=1000, comissoes=600)
-    assert corpo["lucro_real"] is None
-    assert corpo["comissoes"] is None
 
 
 def test_cancelados_vem_com_quantidade_e_valor(cliente, monkeypatch):
@@ -362,12 +356,6 @@ def test_um_dia_so_e_faixa_valida(cliente, monkeypatch):
     assert corpo["data_inicio"] == corpo["data_fim"] == "2026-10-05"
 
 
-def test_barbeiro_na_faixa_livre_continua_restrito(cliente, monkeypatch):
-    """A faixa não pode ser uma porta pra enxergar o faturamento dos outros."""
-    _, _, conn = pedir(cliente, monkeypatch, papel="barbeiro", barbeiro_id=3,
-                       inicio="2026-10-01", fim="2026-10-31")
-    assert all("agendamentos.barbeiro_id = %s" in sql for sql, _ in conn.executados)
-    assert all(p[-1] == 3 for _, p in conn.executados)
 
 
 def test_salao_nao_escapa_pela_faixa_livre(cliente, monkeypatch):
@@ -385,10 +373,14 @@ def test_salao_nao_ve_o_financeiro(cliente, monkeypatch):
     assert conn.executados == []          # nem consultou o banco
 
 
-def test_barbeiro_so_ve_os_numeros_dele(cliente, monkeypatch):
-    _, _, conn = pedir(cliente, monkeypatch, papel="barbeiro", barbeiro_id=3)
-    assert all("agendamentos.barbeiro_id = %s" in sql for sql, _ in conn.executados)
-    assert all(p[-1] == 3 for _, p in conn.executados)
+
+
+def test_barbeiro_nao_ve_o_relatorio(cliente, monkeypatch):
+    """O relatório é o faturamento da casa: barbeiro fica de fora, nem consulta o banco."""
+    status, _, conn = pedir(cliente, monkeypatch, papel="barbeiro", barbeiro_id=3,
+                            inicio="2026-10-01", fim="2026-10-31")
+    assert status == 403
+    assert conn.executados == []
 
 
 def test_master_ve_de_todos(cliente, monkeypatch):
@@ -426,9 +418,3 @@ def test_origem_ignora_cancelado(cliente, monkeypatch):
     sql = next(s for s, _ in conn.executados if "as origem" in s)
     assert "status != 'cancelado'" in sql
 
-
-def test_barbeiro_so_ve_a_origem_dos_proprios_atendimentos(cliente, monkeypatch):
-    _, _, conn = pedir(cliente, monkeypatch, papel="barbeiro", barbeiro_id=3)
-    sql, params = next((s, p) for s, p in conn.executados if "as origem" in s)
-    assert "agendamentos.barbeiro_id = %s" in sql
-    assert params[-1] == 3

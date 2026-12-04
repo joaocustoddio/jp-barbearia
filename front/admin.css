@@ -2,7 +2,7 @@
    admin.css
    Estilos específicos do Painel do Barbeiro.
    Reaproveita as variáveis e componentes base do style.css
-   (cores, fontes, .btn, .avatar, .topbar, .campo-label...).
+   (cores, fontes, .btn, .brand-text, .campo-label...).
    ===================================================== */
 
 /* Garante que o atributo `hidden` SEMPRE esconda a tela, mesmo quando
@@ -95,34 +95,194 @@
   color: var(--acento);
 }
 
-/* ---------- Abas de navegação ----------
-   Agora em duas faixas: a linha do dia a dia e, abaixo, a gaveta "Gerenciar"
-   (recolhida por padrão). Por isso .abas virou coluna e a rolagem horizontal
-   passou pra .abas-linha. */
-.abas {
-  display: flex;
-  flex-direction: column;
+/* ---------- Topo do painel: logo + quem entrou ----------
+   Mesmo desenho do topo do site do cliente. Não gruda no alto ao rolar: no
+   celular a agenda precisa da tela, e a barra de baixo já leva às telas. */
+.painel-topo {
   border-bottom: 1px solid var(--borda);
-  margin-bottom: 26px;
+  background: var(--bg);
 }
 
-.abas-linha {
+.painel-topo-interno {
+  max-width: 760px;
+  margin: 0 auto;
   display: flex;
-  gap: 6px;
-  overflow-x: auto;
+  align-items: center;
+  gap: 10px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) 8px max(20px, env(safe-area-inset-left, 0px));
+}
+
+.painel-logo {
+  display: block;
+  height: 52px;
+  width: auto;
+}
+
+.conta {
+  margin-left: auto;
+  position: relative;
+  min-width: 0;
+}
+
+.conta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 12px 0 6px;
+  background: none;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+  color: var(--texto);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.conta-btn:hover,
+.conta-btn[aria-expanded="true"] {
+  border-color: var(--acento);
+}
+
+.conta-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--texto-suave);
+}
+
+.conta-inicial {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--acento);
+  color: var(--acento-texto);
+  font-family: var(--fonte-titulo);
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.conta-nome {
+  min-width: 0;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conta-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 40;
+  min-width: 220px;
+  padding: 6px;
+  background: var(--bg-elevada);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.conta-quem {
+  padding: 8px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--borda);
+  font-size: 12px;
+  color: var(--texto-suave);
+}
+
+.conta-quem b {
+  display: block;
+  font-size: 15px;
+  color: var(--texto);
+}
+
+.conta-menu button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  background: none;
+  border: 0;
+  border-radius: var(--raio-sm);
+  color: var(--texto);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.conta-menu button:hover {
+  background: var(--acento-fraco);
+}
+
+.conta-menu .conta-sair {
+  color: var(--erro);
+}
+
+/* ---------- Barra de baixo (como a do site) ----------
+   Até 4 telas + "Mais". A coluna sai do número de itens (--itens), então o
+   tablet do salão, que tem 4 e nenhum "Mais", também fecha a linha. */
+.painel-conteudo {
+  padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+}
+
+.barra {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  background: var(--bg-elevada);   /* reserva pra navegador sem color-mix */
+  background: color-mix(in srgb, var(--bg-elevada) 94%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid var(--borda);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.barra-interna {
+  max-width: 760px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(var(--itens, 5), minmax(0, 1fr));
 }
 
 .aba {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 2px 10px;
   background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
+  border: 0;
   color: var(--texto-suave);
-  font-size: 14px;
+  font-size: 11px;
   font-weight: 600;
-  padding: 12px 14px;
   cursor: pointer;
+}
+
+.aba span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.aba svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Celular pequeno: 5 itens de ~72px; "Meus ganhos" e "Caderninho" só cabem
+   inteiros com a letra um pouco menor. */
+@media (max-width: 380px) {
+  .aba { font-size: 10.5px; letter-spacing: -0.1px; }
 }
 
 .aba:hover {
@@ -131,7 +291,96 @@
 
 .aba.ativa {
   color: var(--acento);
-  border-bottom-color: var(--acento);
+}
+
+/* ---------- Gaveta "Mais" ---------- */
+.mais-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.mais-folha {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 36;
+  max-width: 760px;
+  max-height: 85vh;
+  overflow-y: auto;
+  margin: 0 auto;
+  padding: 10px 12px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg-elevada);
+  border: 1px solid var(--borda);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+}
+
+.mais-alca {
+  width: 40px;
+  height: 4px;
+  margin: 0 auto 12px;
+  border-radius: 2px;
+  background: var(--borda-forte);
+}
+
+.mais-titulo {
+  margin: 14px 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--acento);
+}
+
+.mais-grade {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 600px) {
+  .mais-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.mais-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 12px;
+  background: none;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-md);
+  color: var(--texto);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mais-item svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: var(--acento);
+}
+
+.mais-item:hover {
+  background: var(--acento-fraco);
+}
+
+.mais-item.ativa {
+  border-color: var(--acento);
+  color: var(--acento);
+}
+
+.login-logo {
+  display: block;
+  height: 56px;
+  width: auto;
+  flex-shrink: 0;
 }
 
 /* ---------- Seção genérica ---------- */
@@ -529,29 +778,6 @@ table.tabela tfoot .linha-totais td {
 .btn-mini:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-.topbar-acoes {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-button.admin-link {
-  background: none;
-  cursor: pointer;
-}
-
-.usuario-atual {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--acento);
-  background: var(--acento-fraco);
-  border: 1px solid var(--acento);
-  padding: 5px 12px;
-  border-radius: 999px;
-  white-space: nowrap;
 }
 
 /* ---- Modal (telinha de repetir agendamento) ---- */
@@ -1610,42 +1836,43 @@ table.tabela .btn-mini {
 }
 
 /* =====================================================
-   ADIÇÕES — gaveta "Gerenciar" e resumo do dia
+   ADIÇÕES — resumo do dia e "Meus ganhos"
    (bloco separado de propósito: fácil de achar e ajustar.
     Usa só as variáveis já existentes, nada de cor solta.)
    ===================================================== */
 
-/* Botão que abre/fecha a gaveta das abas de gestão */
-.aba-gerenciar::after {
-  content: " ▾";
-  font-size: 11px;
+/* "Meus ganhos" do barbeiro: o valor dele em destaque, sem faturamento da casa */
+.ganhos {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 10px;
 }
 
-.aba-gerenciar.aberta::after {
-  content: " ▴";
-}
-
-/* Gaveta com as abas de gestão (Expediente, Dashboard, Barbeiros, Preços,
-   Horários). Quebra linha em vez de rolar pro lado — no celular todas ficam
-   visíveis de uma vez. */
-.abas-gestao {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px 0 10px;
-}
-
-.abas-gestao .aba {
+.ganhos-valor,
+.ganhos-clientes {
   background: var(--bg-elevada);
   border: 1px solid var(--borda);
-  border-radius: var(--raio-sm);
-  padding: 9px 12px;
-  font-size: 13px;
+  border-radius: var(--raio-md);
+  padding: 14px 16px;
 }
 
-.abas-gestao .aba.ativa {
+.ganhos-valor {
   border-color: var(--acento);
+}
+
+.ganhos-valor strong,
+.ganhos-clientes strong {
+  font-family: var(--fonte-titulo);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.ganhos-valor strong {
   color: var(--acento);
+}
+
+.ganhos-servicos {
+  grid-column: 1 / -1;
 }
 
 /* Faixa de resumo acima da agenda do dia */
@@ -1693,19 +1920,7 @@ table.tabela .btn-mini {
   color: var(--acento);
 }
 
-/* No celular a barra tem 5 itens (4 do dia + Gerenciar). Sem apertar um pouco
-   o padding e a fonte, ela passa de 375px e volta a esconder aba pro lado. */
 @media (max-width: 480px) {
-  .abas-linha {
-    gap: 1px;
-  }
-
-  .abas-linha .aba {
-    padding: 11px 5px;
-    font-size: 12.5px;
-    letter-spacing: -0.2px;
-  }
-
   .resumo-valor {
     font-size: 15px;
   }

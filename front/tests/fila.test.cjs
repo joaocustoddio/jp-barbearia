@@ -584,14 +584,13 @@ test('painel fila: pôr na fila sem telefone', async t => {
   assert.deepEqual(post.body, {nome:'Seu Zé', servico_id:1, barbeiro_id:null});
 });
 
-for (const papel of ['master', 'barbeiro']) {
-  test(`painel no celular pequeno (360): as abas do ${papel} cabem`, async t => {
-    const {page} = await pagina(t, 'admin.html', {'GET /api/admin/fila': listagem([])}, comoAdmin(papel));
-    await page.setViewportSize({width: 360, height: 740});
-    await page.locator('.abas-linha .aba').first().waitFor();
-    const m = await page.$eval('.abas-linha', (l) => ({rola: l.scrollWidth, cabe: l.clientWidth,
-      abas: l.querySelectorAll('.aba').length}));
-    assert.equal(m.abas, 6);
-    assert.ok(m.rola <= m.cabe, JSON.stringify(m));
-  });
-}
+test('painel: no dia de fila a Fila vai pra frente da barra e abre primeiro', async t => {
+  const {page} = await pagina(t, 'admin.html', {
+    'GET /api/fila/hoje': {dia_de_fila: true},
+    'GET /api/admin/fila': listagem([]),
+  }, comoAdmin('barbeiro'));
+  await page.locator('#painel-fila').waitFor();
+  const barra = await page.locator('.barra .aba').allInnerTexts();
+  assert.deepEqual(barra.map(s => s.trim()), ['Fila', 'Agenda', 'Caderninho', 'Meus ganhos', 'Mais']);
+  assert.equal(await page.locator('.barra .aba.ativa').innerText(), 'Fila');
+});

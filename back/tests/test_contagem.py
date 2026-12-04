@@ -187,11 +187,26 @@ def test_master_ve_valores(cliente, monkeypatch):
     assert corpo["barbeiros"][0]["total"] == 40
 
 
-def test_barbeiro_ve_valores_da_linha_dele(cliente, monkeypatch):
+def test_barbeiro_ve_so_a_comissao_dele(cliente, monkeypatch):
+    """O JP não quer barbeiro vendo faturamento: só o que ele mesmo recebe."""
     _, corpo = contar(cliente, monkeypatch, papel="barbeiro", barbeiro_id=2,
-                      linhas=[linha(2, "Rian", pct=60, clientes=1, total=50)])
+                      linhas=[linha(2, "Rian", pct=60, clientes=1, total=50)],
+                      detalhe=[{"barbeiro_id": 2, "servico_nome": "Degradê", "quantidade": 1, "valor": 50}],
+                      produtos=[{"barbeiro_id": 2, "produtos_qtd": 1, "produtos_centavos": 1000}])
     assert corpo["ver_valores"] is True
-    assert corpo["barbeiros"][0]["barbeiro_recebe"] == 30
+    assert corpo["so_comissao"] is True
+    b = corpo["barbeiros"][0]
+    assert b["barbeiro_recebe"] == 30
+    assert b["comissao_pct"] == 60
+    for campo in ("total", "barbearia_recebe", "produtos", "produtos_qtd", "total_geral"):
+        assert campo not in b
+    assert b["servicos"][0] == {"nome": "Degradê", "quantidade": 1}
+    assert corpo["totais"] == {"clientes": 1}
+
+
+def test_master_nao_e_so_comissao(cliente, monkeypatch):
+    _, corpo = contar(cliente, monkeypatch, linhas=[linha(clientes=1, total=40)])
+    assert corpo["so_comissao"] is False
 
 
 def test_escopo_do_barbeiro_filtra_no_sql(cliente, monkeypatch):

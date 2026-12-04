@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>JP Barbearia — Painel do Barbeiro</title>
   <link rel="stylesheet" href="style.css?v=20" />
-  <link rel="stylesheet" href="admin.css?v=59" />
+  <link rel="stylesheet" href="admin.css?v=60" />
   <link rel="icon" type="image/png" href="img/favicon.PNG">
 
   <!-- App instalável (PWA): ícone na tela do celular e abertura em tela cheia -->
@@ -22,7 +22,7 @@
   <div class="page login-page" id="tela-login">
     <div class="login-card">
       <div class="login-brand">
-        <div class="avatar">JP</div>
+        <img class="login-logo" src="img/logo-dourada.png" alt="JP Barbearia" width="90" height="60">
         <div class="brand-text">
           <h1>Painel do Barbeiro</h1>
           <p class="tagline">JP Barbearia</p>
@@ -46,33 +46,39 @@
   </div>
 
   <!-- ============ PAINEL (após login) ============ -->
-  <div class="page painel" id="tela-painel" hidden>
+  <div class="painel" id="tela-painel" hidden>
 
-    <header class="topbar">
-      <div class="brand">
-        <div class="avatar">JP</div>
-        <div class="brand-text">
-          <h1>Painel do Barbeiro</h1>
-          <p class="tagline">JP Barbearia</p>
+    <!-- Topo no estilo do site: logo e, à direita, quem entrou (abre Trocar senha e Sair) -->
+    <header class="painel-topo">
+      <div class="painel-topo-interno">
+        <img class="painel-logo" src="img/logo-dourada.png" alt="JP Barbearia" width="90" height="60">
+        <div class="conta">
+          <button type="button" class="conta-btn" id="btn-conta" aria-expanded="false" aria-controls="conta-menu">
+            <span class="conta-inicial" id="conta-inicial" aria-hidden="true"></span>
+            <span class="conta-nome" id="usuario-atual"></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="conta-menu" id="conta-menu" hidden>
+            <div class="conta-quem"><b id="conta-nome"></b><span id="conta-papel"></span></div>
+            <button type="button" id="btn-minha-senha">Trocar minha senha</button>
+            <button type="button" class="conta-sair" id="btn-logout">Sair</button>
+          </div>
         </div>
-      </div>
-      <div class="topbar-acoes">
-        <span class="usuario-atual" id="usuario-atual" hidden></span>
-        <button class="admin-link" id="btn-minha-senha" hidden>Trocar minha senha</button>
-        <button class="admin-link" id="btn-logout">Sair</button>
       </div>
     </header>
 
-    <!-- As abas são geradas por JS conforme o papel (master vê todas; barbeiro vê só as dele) -->
-    <nav class="abas" id="abas"></nav>
+    <main class="page painel-conteudo" id="conteudo-painel"></main>
 
-    <main id="conteudo-painel"></main>
+    <!-- Barra de baixo e a gaveta "Mais": montadas por JS conforme o papel -->
+    <nav class="barra" id="abas" aria-label="Navegação do painel"></nav>
+    <div class="mais-fundo" id="mais-fundo" hidden></div>
+    <div class="mais-folha" id="mais-folha" role="dialog" aria-label="Mais telas" hidden></div>
   </div>
 
   <script src="api.js?v=40"></script>
   <script src="story.js?v=4"></script>
-  <script src="admin-fila.js?v=6"></script>
-  <script src="admin.js?v=72"></script>
+  <script src="admin-fila.js?v=7"></script>
+  <script src="admin.js?v=73"></script>
 
   <!-- Registra o service worker (habilita instalar como app e uso offline) -->
   <script>

@@ -13,7 +13,7 @@ from datetime import date
 
 from agendamentos import so_digitos
 from auth import (
-    barbeiro_do_escopo, pode_ver_valores, somente_master, token_requerido,
+    barbeiro_do_escopo, eh_master, pode_ver_valores, somente_master, token_requerido,
 )
 from config import data_hoje, agora_br
 from precos import em_centavos, duracao_valida, servico_na_data
@@ -497,7 +497,8 @@ def ficha_cliente(cliente_id):
         ],
     }
     if ver_valores:
-        ficha["total_gasto"] = round(sum(float(h["preco"] or 0) for h in feitos), 2)
+        if eh_master():   # soma da casa: barbeiro vê o preço de cada vez, não o total
+            ficha["total_gasto"] = round(sum(float(h["preco"] or 0) for h in feitos), 2)
         for item, linha in zip(ficha["historico"], historico):
             item["preco"] = round(float(linha["preco"] or 0), 2)
             item["forma_pagamento"] = linha["forma_pagamento"]

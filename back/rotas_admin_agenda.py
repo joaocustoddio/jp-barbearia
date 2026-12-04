@@ -28,7 +28,7 @@ import notificacoes
 @app.route('/api/admin/agendamentos/<int:agendamento_id>', methods=['PATCH'])
 @token_requerido
 def alterar_agendamento(agendamento_id):
-    if not pode_ver_valores():
+    if not eh_master():   # mudar preço é só do dono
         return jsonify({'erro': 'Sem permissão para alterar o atendimento.'}), 403
     dados = request.get_json(silent=True)
     if not isinstance(dados, dict) or not ({'preco', 'duracao_min'} & dados.keys()):
@@ -105,6 +105,7 @@ def painel_agendamentos():
             servicos.nome       AS servico_nome,
             CAST(COALESCE(agendamentos.valor_centavos / 100.0, CAST(servicos.preco AS NUMERIC)) AS FLOAT8) AS servico_preco,
             COALESCE(agendamentos.duracao_min, servicos.duracao_min) AS servico_duracao,
+            COALESCE(agendamentos.comissao_pct, barbeiros.comissao_pct) AS comissao_pct,
             barbeiros.nome      AS barbeiro_nome
         FROM agendamentos
         JOIN clientes  ON agendamentos.cliente_id  = clientes.id
@@ -155,6 +156,7 @@ def painel_agendamentos():
         r["consumos_total_centavos"] = sum(i["valor_centavos"] * i["quantidade"] for i in itens)
         if not ver_valores:
             r.pop("servico_preco", None)
+            r.pop("comissao_pct", None)
             r.pop("consumos_total_centavos", None)
             for i in itens:
                 i.pop("valor_centavos", None)

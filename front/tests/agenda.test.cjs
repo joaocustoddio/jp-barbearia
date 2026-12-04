@@ -48,7 +48,7 @@ const ag = {id:1,cliente_nome:'Sérgio',servico_nome:'Corte',servico_id:1,barbei
 
 test('menu Alterar salva desconto e duração apenas no agendamento', async t => {
   const {page,requisicoes}=await pagina(t);
-  await page.evaluate(a => {localStorage.setItem('admin_papel','barbeiro'); abrirMenuCard({clientX:100,clientY:100},a,a.data);},ag);
+  await page.evaluate(a => {localStorage.setItem('admin_papel','master'); abrirMenuCard({clientX:100,clientY:100},a,a.data);},ag);
   await page.getByRole('button',{name:'Alterar',exact:true}).click();
   await page.locator('[name=preco]').fill('20,00');
   await page.locator('[name=duracao]').fill('20');
@@ -60,9 +60,19 @@ test('menu Alterar salva desconto e duração apenas no agendamento', async t =>
   assert.deepEqual(patch.body,{preco:20,duracao_min:20});
 });
 
+test('barbeiro não tem Alterar (mudar preço é só do dono)', async t => {
+  const {page,requisicoes}=await pagina(t);
+  await page.evaluate(a => {localStorage.setItem('admin_papel','barbeiro'); abrirMenuCard({clientX:100,clientY:100},a,a.data);},ag);
+  await page.getByRole('button',{name:'Pix',exact:true}).waitFor();   // pagamento continua
+  assert.equal(await page.getByRole('button',{name:'Alterar',exact:true}).count(),0);
+  await page.evaluate(a=>abrirModalAlterar(a),ag);
+  assert.equal(await page.locator('.modal-overlay').count(),0);
+  assert.equal(requisicoes.filter(r=>r.method==='PATCH').length,0);
+});
+
 test('editar só duração não fixa preço manual',async t=>{
   const {page,requisicoes}=await pagina(t);
-  await page.evaluate(a=>abrirModalAlterar(a),ag);
+  await page.evaluate(a=>{localStorage.setItem('admin_papel','master'); abrirModalAlterar(a);},ag);
   await page.locator('[name=duracao]').fill('20');
   await page.getByRole('button',{name:'Salvar',exact:true}).click();
   await page.locator('.modal-overlay').waitFor({state:'detached'});
@@ -72,7 +82,7 @@ test('editar só duração não fixa preço manual',async t=>{
 test('conflito mantém formulário aberto com mensagem e permite corrigir',async t=>{
   const {page}=await pagina(t);
   await page.route('**/api/admin/agendamentos/1',route=>route.fulfill({status:409,json:{erro:'A nova duração invade outro atendimento.'}}));
-  await page.evaluate(a=>abrirModalAlterar(a),ag);
+  await page.evaluate(a=>{localStorage.setItem('admin_papel','master'); abrirModalAlterar(a);},ag);
   await page.locator('[name=duracao]').fill('80');
   await page.getByRole('button',{name:'Salvar',exact:true}).click();
   await page.getByRole('alert').getByText('A nova duração invade outro atendimento.').waitFor();

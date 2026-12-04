@@ -48,7 +48,7 @@ def banco(monkeypatch):
     b.db.close()
 
 
-def alterar(dados, papel='barbeiro', barbeiro_id=2, id=1):
+def alterar(dados, papel='master', barbeiro_id=None, id=1):
     return app.app.test_client().patch(f'/api/admin/agendamentos/{id}', json=dados,
         headers=cabecalho_admin(papel, barbeiro_id))
 
@@ -68,7 +68,8 @@ def test_reduzir_libera_trinta_minutos_e_registra_auditoria(banco):
     assert banco.execute('SELECT valor_centavos FROM agendamentos WHERE id=2').fetchone()[0] == 4000
 
 
-@pytest.mark.parametrize('papel,barbeiro', [('barbeiro',3), ('salao',None)])
+# Mudar preço é só do dono, até no atendimento do próprio barbeiro.
+@pytest.mark.parametrize('papel,barbeiro', [('barbeiro',2), ('barbeiro',3), ('salao',None)])
 def test_nao_edita_agendamento_fora_do_escopo(banco, papel, barbeiro):
     assert alterar({'preco':20,'duracao_min':20}, papel, barbeiro).status_code in (403,404)
     assert banco.execute('SELECT valor_centavos FROM agendamentos WHERE id=1').fetchone()[0] == 4000

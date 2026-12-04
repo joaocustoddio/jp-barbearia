@@ -87,11 +87,14 @@ function mostrarPainel() {
   btnMinhaSenha.hidden = API.admin.papel() === "salao";
 
   // Mostra QUEM está logado, pra não confundir de login (ex: "Rian").
-  const elUsuario = document.getElementById("usuario-atual");
   const papel = API.admin.papel();
-  const rotulo = papel === "salao" ? "Salão" : (API.admin.barbeiroNome() || "");
-  if (rotulo) { elUsuario.textContent = rotulo; elUsuario.hidden = false; }
-  else { elUsuario.hidden = true; }
+  const nomePapel = { master: "Dono", barbeiro: "Barbeiro", salao: "Tablet do salão" }[papel] || "";
+  const rotulo = papel === "salao" ? "Salão" : (API.admin.barbeiroNome() || nomePapel || "Minha conta");
+  document.getElementById("usuario-atual").textContent = rotulo;
+  document.getElementById("conta-nome").textContent = rotulo;
+  document.getElementById("conta-papel").textContent = nomePapel;
+  document.getElementById("conta-inicial").textContent = rotulo.charAt(0).toUpperCase();
+  abrirMenuConta(false);
 
   const primeira = montarAbas();   // abas conforme o papel (master vê todas)
   trocarSecao(primeira);
@@ -133,6 +136,7 @@ formLogin.addEventListener("submit", (e) => {
 });
 
 btnLogout.addEventListener("click", () => {
+  abrirMenuConta(false);
   API.admin.logout();
   mostrarLogin();
 });
@@ -140,6 +144,7 @@ btnLogout.addEventListener("click", () => {
 // Trocar a PRÓPRIA senha (self-service). Salão é compartilhado, então não mostra.
 const btnMinhaSenha = document.getElementById("btn-minha-senha");
 btnMinhaSenha.addEventListener("click", async () => {
+  abrirMenuConta(false);
   const atual = prompt("Sua senha atual:");
   if (!atual) return;
   const nova = prompt("Nova senha (mínimo 4 caracteres):");
@@ -155,23 +160,23 @@ btnMinhaSenha.addEventListener("click", async () => {
 });
 
 /* =====================================================
-   NAVEGAÇÃO POR ABAS
+   NAVEGAÇÃO: barra de baixo + gaveta "Mais" (como no site do cliente)
    ===================================================== */
-// Abas por papel:
+// Telas por papel, na ordem da barra:
 // - master: tudo (dono)
-// - barbeiro: só o dele (agenda + seus valores)
+// - barbeiro: só o dele; dinheiro, só a comissão ("Meus ganhos")
 // - salao: tablet compartilhado — agenda de todos + contagem SÓ com quantidade
-// `gestao: true` tira a aba da barra principal e joga pra dentro de "Gerenciar".
-// São as telas que o dono abre de vez em quando (mudar preço, folga, comissão) —
-// não as do dia a dia. Sem isso a barra do master tinha 9 abas e 918px de
-// largura num celular de 375px: 5 delas ficavam fora da tela, invisíveis.
+// `barra: true` = fica na barra de baixo (no máximo 4, o 5º lugar é o "Mais").
+// O resto vai pra gaveta "Mais"; `gestao: true` entra lá embaixo do título
+// "Gerenciar" — são as telas que o dono abre de vez em quando (preço, folga,
+// comissão), não as do dia a dia.
 const ABAS_POR_PAPEL = {
   master: [
-    { chave: "agenda_dia", rotulo: "Agenda" },
-    { chave: "caderninho", rotulo: "Caderninho" },
+    { chave: "agenda_dia", rotulo: "Agenda",     barra: true },
+    { chave: "fila",       rotulo: "Fila",       barra: true },
+    { chave: "caderninho", rotulo: "Caderninho", barra: true },
+    { chave: "contagem",   rotulo: "Contagem",   barra: true },
     { chave: "almoco",     rotulo: "Almoço" },
-    { chave: "contagem",   rotulo: "Contagem" },
-    { chave: "fila",       rotulo: "Fila" },
     { chave: "expediente", rotulo: "Expediente", gestao: true },
     { chave: "dashboard",  rotulo: "Dashboard",  gestao: true },
     { chave: "barbeiros",  rotulo: "Barbeiros",  gestao: true },
@@ -180,18 +185,18 @@ const ABAS_POR_PAPEL = {
     { chave: "horarios",   rotulo: "Horários",   gestao: true }
   ],
   barbeiro: [
-    { chave: "agenda_dia", rotulo: "Agenda" },
-    { chave: "caderninho", rotulo: "Caderninho" },
+    { chave: "agenda_dia", rotulo: "Agenda",      barra: true },
+    { chave: "caderninho", rotulo: "Caderninho",  barra: true },
+    { chave: "fila",       rotulo: "Fila",        barra: true },
+    { chave: "contagem",   rotulo: "Meus ganhos", barra: true },
     { chave: "almoco",     rotulo: "Almoço" },
-    { chave: "contagem",   rotulo: "Contagem" },
-    { chave: "fila",       rotulo: "Fila" },
     { chave: "horarios",   rotulo: "Ausência" }
   ],
   salao: [
-    { chave: "agenda_dia", rotulo: "Agenda" },
-    { chave: "caderninho", rotulo: "Caderninho" },
-    { chave: "contagem",   rotulo: "Cortes" },
-    { chave: "fila",       rotulo: "Fila" }
+    { chave: "agenda_dia", rotulo: "Agenda",     barra: true },
+    { chave: "caderninho", rotulo: "Caderninho", barra: true },
+    { chave: "contagem",   rotulo: "Cortes",     barra: true },
+    { chave: "fila",       rotulo: "Fila",       barra: true }
   ]
 };
 
@@ -209,62 +214,108 @@ const SECOES = {
   fila:       renderFila
 };
 
-// Monta os botões das abas conforme o papel; devolve a chave da 1ª aba.
-// As abas de gestão ficam recolhidas atrás do botão "Gerenciar" — quem só quer
-// tocar o dia não esbarra nelas, e quem precisa abre em um toque.
-function montarAbas() {
-  const lista = ABAS_POR_PAPEL[API.admin.papel()] || ABAS_POR_PAPEL.barbeiro;
-  const doDia = lista.filter((a) => !a.gestao);
-  const gestao = lista.filter((a) => a.gestao);
+// Ícones de traço, no mesmo desenho dos do site.
+const ICONE_ABA = (() => {
+  const i = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  return {
+    agenda_dia: i('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
+    fila:       i('<circle cx="9" cy="7" r="3"/><path d="M3 21v-1a6 6 0 0 1 12 0v1"/><path d="M16 4a3 3 0 0 1 0 6"/><path d="M21 21v-1a6 6 0 0 0-4-5.6"/>'),
+    caderninho: i('<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v18H6.5A2.5 2.5 0 0 0 4 22.5z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>'),
+    contagem:   i('<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>'),
+    mais:       i('<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'),
+    almoco:     i('<path d="M3 11h18M5 11a7 7 0 0 0 14 0"/><path d="M8 4c0 2 2 2 2 4M12 3c0 2 2 2 2 4"/>'),
+    expediente: i('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+    dashboard:  i('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+    barbeiros:  i('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0 1 16 0v1"/>'),
+    clientes:   i('<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>'),
+    precos:     i('<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>'),
+    horarios:   i('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>')
+  };
+})();
 
-  const botoes = doDia.map((a, i) =>
-    `<button class="aba${i === 0 ? " ativa" : ""}" data-secao="${a.chave}">${escapeHTML(a.rotulo)}</button>`
-  ).join("");
+const maisFolha = document.getElementById("mais-folha");
+const maisFundo = document.getElementById("mais-fundo");
+const btnConta  = document.getElementById("btn-conta");
+const contaMenu = document.getElementById("conta-menu");
 
-  const toggle = gestao.length
-    ? `<button class="aba aba-gerenciar" id="aba-gerenciar" aria-expanded="false">Gerenciar</button>`
-    : "";
-
-  const gaveta = gestao.length
-    ? `<div class="abas-gestao" id="abas-gestao" hidden>
-         ${gestao.map((a) => `<button class="aba" data-secao="${a.chave}">${escapeHTML(a.rotulo)}</button>`).join("")}
-       </div>`
-    : "";
-
-  abas.innerHTML = `<div class="abas-linha">${botoes}${toggle}</div>${gaveta}`;
-  return doDia[0].chave;
+function abasDoPapel() {
+  return ABAS_POR_PAPEL[API.admin.papel()] || ABAS_POR_PAPEL.barbeiro;
 }
 
-function alternarGaveta(mostrar) {
-  const gaveta = document.getElementById("abas-gestao");
-  const botao = document.getElementById("aba-gerenciar");
-  if (!gaveta || !botao) return;
-  const abrir = mostrar === undefined ? gaveta.hidden : mostrar;
-  gaveta.hidden = !abrir;
-  botao.setAttribute("aria-expanded", String(abrir));
-  botao.classList.toggle("aberta", abrir);
+// Monta a barra de baixo e a gaveta "Mais" conforme o papel; devolve a chave da 1ª tela.
+function montarAbas() {
+  const lista = abasDoPapel();
+  const naBarra = lista.filter((a) => a.barra);
+  const doDia = lista.filter((a) => !a.barra && !a.gestao);
+  const gestao = lista.filter((a) => a.gestao);
+  const temMais = doDia.length + gestao.length > 0;
+
+  const botao = (a, classe) =>
+    `<button type="button" class="${classe}" data-secao="${a.chave}">${ICONE_ABA[a.chave] || ""}<span>${escapeHTML(a.rotulo)}</span></button>`;
+
+  abas.innerHTML = `<div class="barra-interna" style="--itens:${naBarra.length + (temMais ? 1 : 0)}">
+      ${naBarra.map((a) => botao(a, "aba")).join("")}
+      ${temMais ? `<button type="button" class="aba" id="aba-mais" aria-expanded="false" aria-controls="mais-folha">${ICONE_ABA.mais}<span>Mais</span></button>` : ""}
+    </div>`;
+
+  maisFolha.innerHTML = `<div class="mais-alca" aria-hidden="true"></div>
+    ${doDia.length ? `<div class="mais-grade">${doDia.map((a) => botao(a, "mais-item")).join("")}</div>` : ""}
+    ${gestao.length ? `<div class="mais-titulo">Gerenciar</div>
+      <div class="mais-grade">${gestao.map((a) => botao(a, "mais-item")).join("")}</div>` : ""}`;
+
+  abrirMais(false);
+  return naBarra[0].chave;
+}
+
+function abrirMais(abrir) {
+  const botao = document.getElementById("aba-mais");
+  const mostrar = abrir === undefined ? maisFolha.hidden : abrir;
+  maisFolha.hidden = maisFundo.hidden = !mostrar;
+  if (botao) botao.setAttribute("aria-expanded", String(mostrar));
+}
+
+function abrirMenuConta(abrir) {
+  const mostrar = abrir === undefined ? contaMenu.hidden : abrir;
+  contaMenu.hidden = !mostrar;
+  btnConta.setAttribute("aria-expanded", String(mostrar));
 }
 
 function trocarSecao(chave) {
+  // A tela aberta fica dourada; se ela mora no "Mais", o botão Mais é que acende.
+  const naBarra = !!abas.querySelector(`.aba[data-secao="${chave}"]`);
   abas.querySelectorAll(".aba").forEach((a) => {
+    const ativa = naBarra ? a.dataset.secao === chave : a.id === "aba-mais";
+    a.classList.toggle("ativa", ativa);
+    if (ativa) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  maisFolha.querySelectorAll(".mais-item").forEach((a) => {
     a.classList.toggle("ativa", a.dataset.secao === chave);
   });
-  // Escolheu algo de dentro de "Gerenciar": fecha a gaveta e marca o botão,
-  // pra barra não ficar aberta ocupando tela enquanto a pessoa usa a seção.
-  const ehGestao = (ABAS_POR_PAPEL[API.admin.papel()] || [])
-    .some((a) => a.chave === chave && a.gestao);
-  const botao = document.getElementById("aba-gerenciar");
-  if (botao) botao.classList.toggle("ativa", ehGestao);
-  if (ehGestao) alternarGaveta(false);
+  abrirMais(false);
+  abrirMenuConta(false);
+  window.scrollTo(0, 0);
 
   const render = SECOES[chave];
   if (render) render();
 }
 
 abas.addEventListener("click", (e) => {
-  if (e.target.closest("#aba-gerenciar")) { alternarGaveta(); return; }
+  if (e.target.closest("#aba-mais")) { abrirMais(); return; }
   const btn = e.target.closest(".aba");
   if (btn) trocarSecao(btn.dataset.secao);
+});
+maisFolha.addEventListener("click", (e) => {
+  const btn = e.target.closest(".mais-item");
+  if (btn) trocarSecao(btn.dataset.secao);
+});
+maisFundo.addEventListener("click", () => abrirMais(false));
+btnConta.addEventListener("click", () => abrirMenuConta());
+// Toque fora do menu da conta fecha ele; Esc fecha o menu e a gaveta.
+document.addEventListener("click", (e) => {
+  if (!contaMenu.hidden && !e.target.closest(".conta")) abrirMenuConta(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { abrirMenuConta(false); abrirMais(false); }
 });
 
 /* =====================================================
@@ -625,9 +676,10 @@ function servicosResumo(b) {
 
 async function renderContagem() {
   const data = dataContagem || hojeISO();
+  const ehBarbeiro = API.admin.papel() === "barbeiro";
   elConteudo.innerHTML = `
-    <h2 class="secao-titulo">Contagem</h2>
-    <p class="secao-subtitulo">Fechamento do dia</p>
+    <h2 class="secao-titulo">${ehBarbeiro ? "Meus ganhos" : "Contagem"}</h2>
+    <p class="secao-subtitulo">${ehBarbeiro ? "O que você recebe no dia" : "Fechamento do dia"}</p>
 
     <div class="form-linha">
       <div class="form-grupo">
@@ -682,7 +734,27 @@ async function renderContagem() {
       return;
     }
 
-    // master/barbeiro: tabela completa com valores
+    if (r.so_comissao) {
+      // Barbeiro: quantos atendeu, o que fez e o que recebe. O faturamento e a
+      // parte da barbearia são do dono (o servidor nem manda).
+      const b = r.barbeiros[0];
+      corpo.innerHTML = `
+        <div class="ganhos">
+          <div class="ganhos-valor">
+            <span class="resumo-rotulo">Você recebe${b.comissao_pct != null ? ` (${b.comissao_pct}%)` : ""}</span>
+            <strong>${formatarMoeda(b.barbeiro_recebe)}</strong>
+          </div>
+          <div class="ganhos-clientes">
+            <span class="resumo-rotulo">Clientes</span>
+            <strong>${b.clientes}</strong>
+          </div>
+          ${servicosResumo(b) ? `<div class="contagem-servicos ganhos-servicos">${servicosResumo(b)}</div>` : ""}
+        </div>
+      `;
+      return;
+    }
+
+    // master: tabela completa com valores
     corpo.innerHTML = `
       <div class="tabela-wrap">
         <table class="tabela">
@@ -1233,9 +1305,16 @@ function resumoDoDia(data, ags, verValores) {
     ? ordenados.filter((a) => minutosDe(a.hora) >= agoraMin).length
     : total;
 
-  const faturamento = verValores
+  // Barbeiro não vê o total do dia, só o que ele ganha: a comissão de cada
+  // serviço (produto não comissiona). Sem comissao_pct (API antiga no meio de
+  // um deploy) o card some em vez de mostrar conta errada.
+  const soComissao = API.admin.papel() === "barbeiro";
+  const faturamento = verValores && !soComissao
     ? ags.reduce((s, a) => s + (Number(a.servico_preco) || 0)
                              + (a.consumos_total_centavos || 0) / 100, 0)
+    : null;
+  const ganho = verValores && soComissao && ags.every((a) => a.comissao_pct != null)
+    ? ags.reduce((s, a) => s + (Number(a.servico_preco) || 0) * a.comissao_pct / 100, 0)
     : null;
 
   const itens = [];
@@ -1264,6 +1343,13 @@ function resumoDoDia(data, ags, verValores) {
     itens.push(`<div class="resumo-item">
         <span class="resumo-rotulo">Total do dia</span>
         <strong class="resumo-valor">${formatarMoeda(faturamento)}</strong>
+      </div>`);
+  }
+
+  if (ganho !== null) {
+    itens.push(`<div class="resumo-item">
+        <span class="resumo-rotulo">${ehHoje ? "Você ganha hoje" : "Você ganha no dia"}</span>
+        <strong class="resumo-valor">${formatarMoeda(ganho)}</strong>
       </div>`);
   }
 
@@ -1523,7 +1609,7 @@ function abrirMenuCard(ev, a, dataRef) {
     <button class="card-menu-item" data-consumo>Produtos${prodTotal ? ` — ${formatarMoeda(prodTotal)}` : ""}</button>
     ` : ""}
     <div class="card-menu-acoes">
-      ${verVal ? '<button class="card-menu-item" data-alterar>Alterar</button>' : ''}
+      ${API.admin.ehMaster() ? '<button class="card-menu-item" data-alterar>Alterar</button>' : ''}
       ${wpp ? `<a class="card-menu-item" href="${wpp}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
       ${a.cliente_id ? `<button class="card-menu-item" data-ficha-card="${a.cliente_id}">Ver ficha do cliente</button>` : ""}
       <button class="card-menu-item" data-rep>Remarcar em 7 dias</button>
@@ -1611,7 +1697,7 @@ function validarPrecoDuracao(preco, duracao) {
 }
 
 function abrirModalAlterar(a) {
-  if (!API.admin.podeVerValores()) return;
+  if (!API.admin.ehMaster()) return;   // mudar preço é só do dono
   const precoAtual = Number(a.servico_preco);
   const duracaoAtual = Number(a.servico_duracao || 30);
   const overlay = document.createElement("div");

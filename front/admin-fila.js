@@ -331,7 +331,7 @@ async function renderFila() {
 function promoverAbaFila() {
   API.fila.hoje().then((r) => {
     if (!r || !r.dia_de_fila) return;
-    const linha = document.querySelector(".abas-linha");
+    const linha = document.querySelector(".barra-interna");
     const aba = linha && linha.querySelector('[data-secao="fila"]');
     if (!aba) return;
     linha.prepend(aba);

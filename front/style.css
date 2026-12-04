@@ -69,39 +69,7 @@ button {
 
 a { color: inherit; }
 
-/* ---------- Topbar ---------- */
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 22px;
-  border-bottom: 1px solid var(--borda);
-  margin-bottom: 28px;
-  flex-wrap: wrap;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.avatar {
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  background: linear-gradient(145deg, var(--acento), #9c7a32);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--fonte-titulo);
-  font-weight: 800;
-  font-size: 18px;
-  color: var(--acento-texto);
-  flex-shrink: 0;
-}
-
+/* ---------- Título do login do painel ---------- */
 .brand-text h1 {
   margin: 0;
   font-family: var(--fonte-titulo);
@@ -117,22 +85,6 @@ a { color: inherit; }
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.admin-link {
-  font-size: 13px;
-  color: var(--texto-suave);
-  text-decoration: none;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--borda);
-  white-space: nowrap;
-  transition: all 0.15s ease;
-}
-
-.admin-link:hover {
-  color: var(--texto);
-  border-color: var(--borda-forte);
 }
 
 /* ---------- Stepper ---------- */

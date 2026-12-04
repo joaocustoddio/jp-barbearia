@@ -29,8 +29,8 @@ def relatorio_admin():
     atalhos continuam porque são o uso de todo dia e não exigem calcular data
     no front.
     """
-    # Salão (tablet compartilhado) não vê dinheiro.
-    if not pode_ver_valores():
+    # É o faturamento da casa: só o dono vê (barbeiro e salão ficam de fora).
+    if not eh_master():
         return jsonify({"erro": "Sem acesso a valores financeiros."}), 403
 
     periodo = request.args.get("periodo", "dia")
@@ -334,6 +334,8 @@ def contagem_dia():
 
     # Salão (tablet) NÃO vê valores — só a quantidade de cortes.
     ver_valores = pode_ver_valores()
+    # Barbeiro vê só o que ele recebe; o faturamento e a parte da casa são do dono.
+    so_comissao = ver_valores and not eh_master()
 
     barbeiros = []
     tot_clientes = tot_valor = tot_barbeiro = tot_barbearia = tot_produtos = 0
@@ -345,7 +347,7 @@ def contagem_dia():
         prod = produtos_por_barbeiro.get(r["barbeiro_id"], {"qtd": 0, "valor": 0})
 
         servicos_b = por_barbeiro.get(r["barbeiro_id"], [])
-        if not ver_valores:   # salão vê só a quantidade, sem valor
+        if not ver_valores or so_comissao:   # sem o valor somado de cada serviço
             servicos_b = [{"nome": s["nome"], "quantidade": s["quantidade"]} for s in servicos_b]
         item = {
             "barbeiro_id": r["barbeiro_id"],
@@ -353,7 +355,9 @@ def contagem_dia():
             "clientes": r["clientes"],
             "servicos": servicos_b
         }
-        if ver_valores:
+        if so_comissao:
+            item.update({"comissao_pct": pct, "barbeiro_recebe": recebe_barbeiro})
+        elif ver_valores:
             item.update({
                 "total": round(total, 2),
                 "comissao_pct": pct,
@@ -374,7 +378,7 @@ def contagem_dia():
         tot_produtos += prod["valor"]
 
     totais = {"clientes": tot_clientes}
-    if ver_valores:
+    if ver_valores and not so_comissao:
         totais.update({
             "total": round(tot_valor, 2),
             "barbeiro_recebe": round(tot_barbeiro, 2),
@@ -386,6 +390,7 @@ def contagem_dia():
     return jsonify({
         "data": data_str,
         "ver_valores": ver_valores,
+        "so_comissao": so_comissao,
         "barbeiros": barbeiros,
         "totais": totais
     })
