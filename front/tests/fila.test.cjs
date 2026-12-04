@@ -53,6 +53,37 @@ function comoAdmin(papel) {
   return `localStorage.setItem('admin_token','x'); localStorage.setItem('admin_papel','${papel}');`;
 }
 
+// ---------------------------------------------------------------- bloqueios no painel
+
+const diaISO = (n) => new Intl.DateTimeFormat('en-CA', {timeZone:'America/Sao_Paulo'})
+  .format(new Date(Date.now() + n*86400000));
+
+test('bloqueios: de hoje em diante primeiro, anteriores num botão e filtro por dia', async t => {
+  const b = (id, dias, motivo) => ({id, data:diaISO(dias), hora:null, duracao_min:null, motivo,
+    barbeiro_id:null, barbeiro_nome:null});
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/bloqueios': [b(1,-60,'velho'), b(2,-10,'recente'), b(3,0,'hoje'), b(4,5,'perto'), b(5,30,'longe')],
+  }, comoAdmin('master'));
+  await page.evaluate(() => renderHorarios());
+  const motivos = () => page.locator('#lista-bloqueios td[data-label="Motivo"]').allInnerTexts();
+  const anteriores = page.getByRole('button', {name:'Ver anteriores'});
+  await anteriores.waitFor();
+  assert.deepEqual(await motivos(), ['hoje', 'perto', 'longe']);
+  await anteriores.click();
+  assert.deepEqual(await motivos(), ['hoje', 'perto', 'longe', 'recente', 'velho']);
+  assert.equal(await anteriores.isVisible(), false);
+  const filtro = page.getByLabel('Filtrar por dia');
+  await filtro.fill(diaISO(-60));
+  assert.deepEqual(await motivos(), ['velho']);
+  await filtro.fill(diaISO(1));
+  await page.getByText('Nenhum bloqueio nesse dia.').waitFor();
+  await filtro.fill(diaISO(5));
+  await page.locator('#lista-bloqueios [data-bloqueio="4"]').click();
+  await page.getByText('Nenhum bloqueio nesse dia.').waitFor();
+  assert.ok(requisicoes.some(r => r.method === 'DELETE' && r.url.pathname.endsWith('/4')), 'deveria remover o 4');
+  assert.equal(await filtro.inputValue(), diaISO(5), 'remover não limpa o filtro');
+});
+
 // ---------------------------------------------------------------- dias de fila no painel
 
 test('dias de fila: master cria período', async t => {

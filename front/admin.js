@@ -2709,14 +2709,14 @@ async function carregarListaBloqueios() {
     }
 
     const ehGestor = API.admin.ehMaster();
-    lista.innerHTML = `
+    const tabela = (linhas) => `
       <div class="tabela-wrap">
         <table class="tabela">
           <thead>
             <tr><th>Data</th><th>Horário</th>${ehGestor ? "<th>Quem</th>" : ""}<th>Motivo</th><th></th></tr>
           </thead>
           <tbody>
-            ${bloqueios.map((b) => `
+            ${linhas.map((b) => `
               <tr>
                 <td data-label="Data">${formatarDataBR(b.data)}</td>
                 <td data-label="Horário">${faixaBloqueio(b)}</td>
@@ -2730,19 +2730,57 @@ async function carregarListaBloqueios() {
       </div>
     `;
 
-    lista.querySelectorAll("[data-bloqueio]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        btn.textContent = "...";
-        try {
-          await API.admin.removerBloqueio(btn.dataset.bloqueio);
-          carregarListaBloqueios();
-        } catch (erro) {
-          const msg = tratarErro(erro);
-          if (msg !== null) { btn.disabled = false; btn.textContent = "Remover"; alert(msg); }
-        }
+    // De hoje em diante, do mais próximo pro mais distante. Os que já passaram
+    // ficam atrás de "Ver anteriores", do mais novo pro mais velho. O filtro
+    // mostra só o dia escolhido, passado ou futuro.
+    lista.innerHTML = `
+      <div class="form-linha" style="align-items:flex-end;">
+        <div class="form-grupo">
+          <label class="campo-label" for="bloq-filtro">Filtrar por dia</label>
+          <input type="date" id="bloq-filtro" class="campo-input" />
+        </div>
+      </div>
+      <div id="bloq-tabelas"></div>
+    `;
+    const filtro = document.getElementById("bloq-filtro");
+    const area = document.getElementById("bloq-tabelas");
+    const hoje = hojeISO();
+    let verAnteriores = false;
+
+    const desenhar = () => {
+      const dia = filtro.value;
+      const passados = bloqueios.filter((b) => b.data < hoje).reverse();
+      let html;
+      if (dia) {
+        const doDia = bloqueios.filter((b) => b.data === dia);
+        html = doDia.length ? tabela(doDia) : vazio("Nenhum bloqueio nesse dia.");
+      } else {
+        const proximos = bloqueios.filter((b) => b.data >= hoje);
+        html = proximos.length ? tabela(proximos) : vazio("Nenhum bloqueio de hoje em diante.");
+        if (verAnteriores) { if (passados.length) html += `<h3 class="bloco-titulo" style="margin-top:16px;">Anteriores</h3>${tabela(passados)}`; }
+        else if (passados.length) html += `<button class="btn-mini" id="bloq-anteriores" style="margin-top:10px;">Ver anteriores</button>`;
+      }
+      area.innerHTML = html;
+
+      const botao = document.getElementById("bloq-anteriores");
+      if (botao) botao.addEventListener("click", () => { verAnteriores = true; desenhar(); });
+      area.querySelectorAll("[data-bloqueio]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          btn.textContent = "...";
+          try {
+            await API.admin.removerBloqueio(btn.dataset.bloqueio);
+            bloqueios.splice(bloqueios.findIndex((b) => String(b.id) === btn.dataset.bloqueio), 1);
+            desenhar();   // sem recarregar, pra não perder o filtro
+          } catch (erro) {
+            const msg = tratarErro(erro);
+            if (msg !== null) { btn.disabled = false; btn.textContent = "Remover"; alert(msg); }
+          }
+        });
       });
-    });
+    };
+    filtro.addEventListener("input", desenhar);
+    desenhar();
 
   } catch (erro) {
     const msg = tratarErro(erro);
