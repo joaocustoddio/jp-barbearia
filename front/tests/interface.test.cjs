@@ -179,7 +179,7 @@ test('topo: área do barbeiro à direita da logo, cabe no celular pequeno', asyn
 test('início: como funciona com as datas do cadastro', async t => {
   const inicio = dataISO(20), fim = dataISO(30);
   const {page} = await pagina(t, 'index.html', apiInicio({'GET /api/fila/hoje': comPeriodo(inicio, fim)}),
-    `localStorage.setItem('alerta-fila-${inicio}', '1');`);
+    `localStorage.setItem('alerta-fila-${inicio}-preco', '1');`);
   const como = page.locator('#como-funciona');
   await como.getByText('Escolha o serviço e o barbeiro.').waitFor();
   await como.getByText(`Nos dias de fila (de ${ddmm(inicio)} a ${ddmm(fim)})`, {exact: false}).waitFor();
@@ -209,12 +209,20 @@ test('datas de fila: dias soltos e virada de mês', async t => {
   assert.equal(await page.evaluate(() => datasDeFila(['2099-12-22'])), '22/12');
 });
 
+test('alerta: quem fechou o aviso antes do preço vê de novo uma vez', async t => {
+  const inicio = dataISO(20), fim = dataISO(30);
+  const {page} = await pagina(t, 'tests/fixtures/moldura.html', {'GET /api/fila/hoje': comPeriodo(inicio, fim)},
+    `localStorage.setItem('alerta-fila-${inicio}', '1');`);
+  await page.getByRole('dialog').getByText('corte a partir de R$ 50', {exact: false}).waitFor();
+});
+
 test('alerta: avisa dos preços de fim de ano até 30/12', async t => {
   const inicio = dataISO(20), fim = dataISO(30);
   const {page} = await pagina(t, 'tests/fixtures/moldura.html', {'GET /api/fila/hoje': comPeriodo(inicio, fim)});
   await page.getByRole('dialog').getByRole('heading', {name: 'Fim de ano na JP'}).waitFor();
-  assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-03')), 'De 14/12 a 30/12');
-  assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-30')), 'De 14/12 a 30/12');
+  await page.getByRole('dialog').getByText('De 14/12 a 30/12, corte a partir de R$ 50.').waitFor();
+  assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-03')), 'De 14/12 a 30/12, corte a partir de R$ 50');
+  assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-30')), 'De 14/12 a 30/12, corte a partir de R$ 50');
   assert.equal(await page.evaluate(() => avisoDePrecos('2026-12-31')), '');
 });
 
@@ -238,7 +246,7 @@ test('início: dia normal mostra Hora marcada', async t => {
 test('início: dia normal com período cadastrado avisa da fila', async t => {
   const inicio = dataISO(20), fim = dataISO(30);
   const {page} = await pagina(t, 'index.html', apiInicio({'GET /api/fila/hoje': comPeriodo(inicio, fim)}),
-    `localStorage.setItem('alerta-fila-${inicio}', '1');`);
+    `localStorage.setItem('alerta-fila-${inicio}-preco', '1');`);
   await page.getByText(`Fila online: de ${ddmm(inicio)} a ${ddmm(fim)}`).first().waitFor();
   await page.getByRole('link', {name: /Hora marcada/}).waitFor();
   await page.getByRole('link', {name: /Fila de fim de ano/}).waitFor();

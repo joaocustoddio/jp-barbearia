@@ -30,13 +30,15 @@ function datasDeFila(dias) {
 }
 
 // Preços de fim de ano: cadastrados no painel (Preços → "Válido a partir de").
-// Aqui é só o aviso; depois do fim a frase some sozinha.
-const PRECOS_FIM_DE_ANO = { inicio: "2026-12-14", fim: "2026-12-30" };
+// Aqui é só o aviso; depois do fim a frase some sozinha. corte = o mais barato
+// dos cortes no período (Degradê e Corte Social): mudou no painel, muda aqui.
+const PRECOS_FIM_DE_ANO = { inicio: "2026-12-14", fim: "2026-12-30", corte: 50 };
 
-/** "De 14/12 a 30/12" enquanto os preços de fim de ano valem; depois, "". */
+/** "De 14/12 a 30/12, corte a partir de R$ 50" enquanto valem; depois, "". */
 function avisoDePrecos(hoje) {
   if (hoje > PRECOS_FIM_DE_ANO.fim) return "";
-  return `De ${diaMesBR(PRECOS_FIM_DE_ANO.inicio)} a ${diaMesBR(PRECOS_FIM_DE_ANO.fim)}`;
+  return `De ${diaMesBR(PRECOS_FIM_DE_ANO.inicio)} a ${diaMesBR(PRECOS_FIM_DE_ANO.fim)}, ` +
+    `corte a partir de R$ ${PRECOS_FIM_DE_ANO.corte}`;
 }
 
 function alertaJaVisto(chave) {
@@ -59,7 +61,8 @@ async function mostrarAlertaFila(hojeFila) {
   if (hoje > periodo.fim) return;
 
   const durante = !!r.dia_de_fila;
-  const chave = durante ? `alerta-fila-${periodo.inicio}-${hoje}` : `alerta-fila-${periodo.inicio}`;
+  // "-preco": o aviso ganhou o valor do corte; quem fechou a versão sem ele vê de novo uma vez.
+  const chave = durante ? `alerta-fila-${periodo.inicio}-${hoje}` : `alerta-fila-${periodo.inicio}-preco`;
   if (alertaJaVisto(chave)) return;
 
   const conteudo = durante
