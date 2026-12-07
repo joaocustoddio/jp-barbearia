@@ -101,9 +101,10 @@ TOLERANCIA_DURACAO_MINIMA_MIN = int(os.getenv("TOLERANCIA_DURACAO_MINIMA_MINUTOS
 # chamado. Passado isso o barbeiro pode marcar "Não veio" (não sai sozinho).
 TOLERANCIA_FILA_MIN = int(os.getenv("TOLERANCIA_FILA_MINUTOS", "10"))
 
-# Última entrada na fila pelo site (HH:MM). Antes disso ela já fecha sozinha se
-# encher e não der tempo de atender até o fim do expediente. O painel não trava.
-FILA_ULTIMA_ENTRADA = os.getenv("FILA_ULTIMA_ENTRADA", "19:00")
+# Última entrada na fila pelo site: X minutos antes do fim do expediente de cada
+# barbeiro (sai às 20h → fecha às 19h; sai às 21h → 20h). Antes disso ela já
+# fecha sozinha se encher e não der tempo de atender. O painel não trava.
+FILA_ULTIMA_ENTRADA_ANTES_MIN = int(os.getenv("FILA_ULTIMA_ENTRADA_ANTES_MINUTOS", "60"))
 
 
 def tolerancia_para(duracao):

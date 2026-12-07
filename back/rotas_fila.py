@@ -18,9 +18,9 @@ from agendamentos import (
     cliente_esta_bloqueado,
 )
 from auth import barbeiro_do_escopo, somente_master, token_requerido
-from horarios import hhmm_para_min, min_para_hhmm
+from horarios import min_para_hhmm
 import notificacoes
-from config import (FILA_ULTIMA_ENTRADA, INTERVALO_MINUTOS, TOLERANCIA_FILA_MIN, agora_br,
+from config import (FILA_ULTIMA_ENTRADA_ANTES_MIN, INTERVALO_MINUTOS, TOLERANCIA_FILA_MIN, agora_br,
                     data_hoje)
 from database import get_connection
 from extensoes import app, limiter
@@ -73,26 +73,33 @@ def _espera_para_novo(dia, barbeiro_id, duracao):
     return fila.arredondar_espera(est[novo.id][1] - dia.agora_min)
 
 
+def _ultima_entrada(b):
+    """Minuto da última entrada pelo site na fila do barbeiro `b`."""
+    return b.fechamento - FILA_ULTIMA_ENTRADA_ANTES_MIN
+
+
 def _motivo_fechada(dia, barbeiro_id, duracao):
     """None se dá pra entrar na fila de `barbeiro_id` (None = qualquer um); senão a mensagem."""
     trabalhando = {b.id: b for b in dia.barbeiros}
-    if dia.agora_min >= hhmm_para_min(FILA_ULTIMA_ENTRADA):
-        return MSG_FECHOU_BARBEIRO if barbeiro_id is not None else MSG_FECHOU
     if barbeiro_id is not None:
         ausente = dia.ausentes.get(barbeiro_id)
         if ausente:
             if dia.agora_min < ausente.abertura:
                 return MSG_NAO_ABRIU
-            return MSG_NAO_CHEGOU if dia.agora_min < ausente.fechamento else MSG_FECHOU_BARBEIRO
+            return MSG_NAO_CHEGOU if dia.agora_min < _ultima_entrada(ausente) else MSG_FECHOU_BARBEIRO
         if barbeiro_id not in trabalhando:
             return MSG_FECHOU_BARBEIRO
         if barbeiro_id not in dia.abertos_agora:
             return MSG_NAO_ABRIU if dia.agora_min < trabalhando[barbeiro_id].abertura else MSG_FECHOU_BARBEIRO
+        if dia.agora_min >= _ultima_entrada(trabalhando[barbeiro_id]):
+            return MSG_FECHOU_BARBEIRO
     elif not dia.abertos_agora:
-        # Barbeiro que ainda não chegou conta como "vai abrir" até o fim do expediente dele.
+        # Barbeiro que ainda não chegou conta como "vai abrir" até a última entrada dele.
         ainda_vai_abrir = (any(dia.agora_min < b.abertura for b in dia.barbeiros)
-                           or any(dia.agora_min < b.fechamento for b in dia.ausentes.values()))
+                           or any(dia.agora_min < _ultima_entrada(b) for b in dia.ausentes.values()))
         return MSG_NAO_ABRIU if ainda_vai_abrir else MSG_FECHOU
+    elif all(dia.agora_min >= _ultima_entrada(b) for b in _abertos(dia)):
+        return MSG_FECHOU
     if not fila.cabe_mais_um(dia.agora_min, _abertos(dia), dia.lugares, barbeiro_id, duracao):
         return MSG_FECHOU_BARBEIRO if barbeiro_id is not None else MSG_FECHOU
     return None
@@ -150,13 +157,14 @@ def fila_de_hoje():
         })
     fechada_qualquer = _motivo_fechada(dia, None, INTERVALO_MINUTOS)
     qualquer_aberta = fechada_qualquer is None
-    ainda_vai_abrir = [b.abertura for b in list(dia.barbeiros) + list(dia.ausentes.values())
-                       if dia.agora_min < b.abertura]
+    todos = list(dia.barbeiros) + list(dia.ausentes.values())
+    ainda_vai_abrir = [b.abertura for b in todos if dia.agora_min < b.abertura]
     return jsonify({
         "dia_de_fila": True,
         "periodo": periodo,
         "dias_fila": dias_fila,
-        "ultima_entrada": FILA_ULTIMA_ENTRADA,
+        "ultima_entrada": (min_para_hhmm(max(_ultima_entrada(b) for b in todos))
+                           if todos else None),
         "barbeiros": barbeiros,
         "abre_as": (min_para_hhmm(min(ainda_vai_abrir))
                     if ainda_vai_abrir and not dia.abertos_agora else None),

@@ -802,7 +802,8 @@ def test_ausente_depois_do_expediente_e_fila_fechada(cliente, ambiente):
     assert next(b for b in corpo["barbeiros"] if b["id"] == 2)["motivo"] == "Fila fechada"
 
 
-def test_fila_fecha_as_19h_mesmo_vazia(cliente, ambiente):
+def test_fila_fecha_1h_antes_do_expediente_mesmo_vazia(cliente, ambiente):
+    # Expediente até 20:00: última entrada 19:00.
     ambiente["dia"] = dia(agora=1139)                     # 18:59
     corpo = json.loads(cliente.get("/api/fila/hoje").data)
     assert corpo["qualquer_um"]["aberta"] is True
@@ -815,6 +816,31 @@ def test_fila_fecha_as_19h_mesmo_vazia(cliente, ambiente):
     status, resp = entrar(cliente, barbeiro_id=None)
     assert status == 409
     assert resp["erro"] == "A fila de hoje já fechou."
+
+
+def test_dia_ate_as_21h_fecha_as_20h(cliente, ambiente):
+    ambiente["dia"] = dia(agora=1170, barbeiros=[barbeiro(livre=1170, abertura=420, fechamento=1260)])
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)    # 19:30
+    assert corpo["qualquer_um"]["aberta"] is True
+    assert corpo["ultima_entrada"] == "20:00"
+    ambiente["dia"] = dia(agora=1200, barbeiros=[barbeiro(livre=1200, abertura=420, fechamento=1260)])
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)    # 20:00
+    assert corpo["qualquer_um"]["aberta"] is False
+    assert corpo["qualquer_um"]["motivo"] == "Fila fechada"
+
+
+def test_cada_barbeiro_fecha_pelo_proprio_expediente(cliente, ambiente):
+    # 19:30: o Rian sai às 20:00 (fechou às 19:00); o Gabriel sai às 21:00.
+    ambiente["dia"] = dia(agora=1170, barbeiros=[barbeiro(2, livre=1170, fechamento=1200),
+                                                  barbeiro(3, livre=1170, fechamento=1260)])
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    motivo = {b["id"]: b["motivo"] for b in corpo["barbeiros"]}
+    assert motivo[2] == "Fila fechada"
+    assert motivo[3] is None
+    assert corpo["qualquer_um"]["aberta"] is True
+    assert corpo["ultima_entrada"] == "20:00"
+    status, _ = entrar(cliente, barbeiro_id=2)
+    assert status == 409
 
 
 def test_fila_cheia_fecha_antes_das_19h(cliente, ambiente):
