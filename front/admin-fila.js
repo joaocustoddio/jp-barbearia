@@ -176,7 +176,7 @@ function cartaoAguardando(l, r) {
     <div class="pf-card">
       <div class="pf-card-info"><b>${escapeHTML(l.nome)}</b>
         <span>${escapeHTML(l.servico || "")} · ${escapeHTML(nomeDoBarbeiro(r, l.barbeiro_id))} · há ${minutosDesde(l.entrou_em)} min</span>
-        ${indisponivel ? `<span class="pf-atrasado">Barbeiro indisponível hoje</span>`
+        ${indisponivel ? `<span class="pf-atrasado">Barbeiro fora da fila</span>`
           : (l.inicio_estimado ? `<span>Previsto ${escapeHTML(l.inicio_estimado)}</span>` : "")}
       </div>
       <div class="pf-acoes">
@@ -184,6 +184,42 @@ function cartaoAguardando(l, r) {
         <button class="btn-mini nav-btn pf-sair" data-acao="remover" data-id="${l.id}">Remover</button>
       </div>
     </div>`;
+}
+
+function horaBR(iso) {
+  return new Date(iso).toLocaleTimeString("pt-BR",
+    { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+}
+
+// "Cheguei": em dia de fila o barbeiro só recebe gente depois de tocar aqui.
+// O barbeiro vê só o dele; dono e salão marcam qualquer um.
+function blocoPresenca(r) {
+  const lista = r.presenca || [];
+  if (!r.dia_de_fila || !lista.length) return "";
+  if (API.admin.papel() === "barbeiro") {
+    const eu = lista[0];
+    return eu.presente
+      ? `<section class="pf-presenca pf-presenca-ok">
+          <p><b>Você está na fila desde ${horaBR(eu.desde)}</b></p>
+          <button class="btn-mini nav-btn pf-sair-fila" data-presenca="${eu.id}" data-valor="0">Sair da fila</button>
+        </section>`
+      : `<section class="pf-presenca pf-presenca-falta">
+          <p><b>Você ainda não está disponível para a fila</b>
+            <span>Toque quando chegar. Até lá, ninguém entra na sua fila.</span></p>
+          <button class="btn pf-cheguei" data-presenca="${eu.id}" data-valor="1">Cheguei, estou disponível</button>
+        </section>`;
+  }
+  return `<section class="pf-presenca">
+      <h3>Quem já chegou</h3>
+      ${lista.map((b) => `
+        <div class="pf-presenca-item">
+          <span><b>${escapeHTML(b.nome || "")}</b>
+            <small class="${b.presente ? "" : "pf-atrasado"}">${b.presente ? `Na fila desde ${horaBR(b.desde)}` : "Ainda não chegou"}</small></span>
+          ${b.presente
+            ? `<button class="btn-mini nav-btn pf-sair-fila" data-presenca="${b.id}" data-valor="0">Sair da fila</button>`
+            : `<button class="btn-mini nav-btn pf-principal" data-presenca="${b.id}" data-valor="1">Cheguei</button>`}
+        </div>`).join("")}
+    </section>`;
 }
 
 function desenharFila(r) {
@@ -203,7 +239,7 @@ function desenharFila(r) {
     const cadeira = lugares.filter((l) => l.status === "atendendo" && l.atendido_por === id);
     return `
       <section class="fila-bloco" data-bloco="${id}">
-        <div class="pf-bloco-topo"><h3>${escapeHTML(nomeDoBarbeiro(r, id))}${presente ? "" : ` <span class="pf-atrasado">(indisponível hoje)</span>`}</h3>
+        <div class="pf-bloco-topo"><h3>${escapeHTML(nomeDoBarbeiro(r, id))}${presente ? "" : ` <span class="pf-atrasado">(fora da fila)</span>`}</h3>
           ${presente ? `<button class="btn pf-chamar" data-chamar="${id}">Chamar próximo</button>` : ""}</div>
         ${chamado ? cartaoChamado(chamado, r) : ""}
         ${cadeira.map(cartaoAtendendo).join("")}
@@ -213,7 +249,8 @@ function desenharFila(r) {
   const finalizados = lugares.filter((l) => ROTULO_STATUS[l.status]);
   corpo.innerHTML = `
     ${r.dia_de_fila ? "" : `<p class="secao-subtitulo">Hoje não é dia de fila.</p>`}
-    ${blocos || vazio("Nenhum barbeiro trabalhando hoje.")}
+    ${blocoPresenca(r)}
+    ${blocos || ((r.presenca || []).length ? "" : vazio("Nenhum barbeiro trabalhando hoje."))}
     <h3 class="pf-subtitulo">Aguardando (${aguardando.length})</h3>
     ${aguardando.length ? aguardando.map((l) => cartaoAguardando(l, r)).join("") : `<p class="secao-subtitulo">Ninguém esperando.</p>`}
     ${finalizados.length ? `
@@ -283,6 +320,27 @@ async function renderFila() {
   });
 
   painel.addEventListener("click", async (ev) => {
+    const presenca = ev.target.closest("[data-presenca]");
+    if (presenca) {
+      const presente = presenca.dataset.valor === "1";
+      // Sair da fila pede um segundo toque, como Remover.
+      if (!presente && presenca.dataset.confirmar !== "1") {
+        presenca.dataset.confirmar = "1";
+        presenca.textContent = "Confirmar";
+        return;
+      }
+      presenca.disabled = true;
+      erro.textContent = "";
+      try {
+        const quem = API.admin.papel() === "barbeiro" ? null : Number(presenca.dataset.presenca);
+        await API.admin.fila.presenca(quem, presente);
+        await atualizarFila();
+      } catch (e) {
+        erro.textContent = e.message;
+        presenca.disabled = false;
+      }
+      return;
+    }
     const chamar = ev.target.closest("[data-chamar]");
     const acao = ev.target.closest("[data-acao]");
     if (!chamar && !acao) return;

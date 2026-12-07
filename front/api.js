@@ -469,6 +469,11 @@ const API = (() => {
         porNaFila(dados) {
           return requestAuth("/api/admin/fila", { method: "POST", body: JSON.stringify(dados) });
         },
+        /** "Cheguei" (presente=true) ou "Sair da fila". Barbeiro manda só presente. */
+        presenca(barbeiroId, presente) {
+          const corpo = barbeiroId == null ? { presente } : { barbeiro_id: barbeiroId, presente };
+          return requestAuth("/api/admin/fila/presenca", { method: "POST", body: JSON.stringify(corpo) });
+        },
         chamarProximo(barbeiroId) {
           return requestAuth("/api/admin/fila/chamar-proximo", {
             method: "POST", body: JSON.stringify({ barbeiro_id: barbeiroId })

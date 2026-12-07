@@ -24,6 +24,10 @@ class DiaFila:
     nomes: dict              # barbeiro_id -> nome (todos os ativos)
     fotos: dict = field(default_factory=dict)
     abertos_agora: set = field(default_factory=set)
+    # Só em dia de fila: quem trabalha hoje mas não tocou em "Cheguei"
+    # (barbeiro_id -> BarbeiroDia) e quem tocou (barbeiro_id -> desde).
+    ausentes: dict = field(default_factory=dict)
+    presentes: dict = field(default_factory=dict)
 
 
 # -------------------------------------------------------
@@ -174,6 +178,11 @@ def carregar_dia(conn, data, agora_min):
         if ab <= agora_min < fe:
             abertos.add(b["id"])
 
+    ausentes, presentes = {}, {}
+    if dia_de_fila(conn, data):
+        presentes = presentes_do_dia(conn, data)
+        trabalhando, abertos, ausentes = so_presentes(trabalhando, abertos, presentes)
+
     ids_trabalhando = {b.id for b in trabalhando}
     lugares = [Lugar(id=l["id"], barbeiro_id=l["barbeiro_id"], atendido_por=l["atendido_por"],
                      status=l["status"], duracao_min=l["duracao_min"])
@@ -190,7 +199,41 @@ def carregar_dia(conn, data, agora_min):
         nomes={b["id"]: b["nome"] for b in barbeiros},
         fotos={b["id"]: b["foto"] for b in barbeiros},
         abertos_agora=abertos,
+        ausentes=ausentes,
+        presentes=presentes,
     )
+
+
+# -------------------------------------------------------
+# PRESENÇA ("Cheguei") NOS DIAS DE FILA
+# -------------------------------------------------------
+
+def so_presentes(trabalhando, abertos, presentes):
+    """Tira da conta quem não chegou: (trabalhando, abertos, ausentes)."""
+    ausentes = {b.id: b for b in trabalhando if b.id not in presentes}
+    return ([b for b in trabalhando if b.id in presentes],
+            {i for i in abertos if i in presentes}, ausentes)
+
+
+def presentes_do_dia(conn, data):
+    """{barbeiro_id: desde} de quem tocou em "Cheguei" na data."""
+    return {l["barbeiro_id"]: l["desde"] for l in conn.execute(
+        "SELECT barbeiro_id, desde FROM fila_presenca WHERE data = %s", (data,)
+    ).fetchall()}
+
+
+def marcar_presenca(conn, data, barbeiro_id, presente):
+    """Marca (ou desmarca) a chegada. False se o barbeiro não existe ou está inativo."""
+    if not conn.execute("SELECT 1 FROM barbeiros WHERE id = %s AND ativo = 1",
+                        (barbeiro_id,)).fetchone():
+        return False
+    if presente:
+        conn.execute("""INSERT INTO fila_presenca (data, barbeiro_id) VALUES (%s, %s)
+                        ON CONFLICT (data, barbeiro_id) DO NOTHING""", (data, barbeiro_id))
+    else:
+        conn.execute("DELETE FROM fila_presenca WHERE data = %s AND barbeiro_id = %s",
+                     (data, barbeiro_id))
+    return True
 
 
 def telefone_na_fila(conn, data, telefone):

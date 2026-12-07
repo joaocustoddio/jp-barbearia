@@ -59,9 +59,11 @@ def lugar(id, barbeiro_id=1, dur=30, status="aguardando", atendido_por=None):
                  status=status, duracao_min=dur)
 
 
-def dia(barbeiros=None, lugares=(), indisponiveis=(), abertos=None, agora=600):
+def dia(barbeiros=None, lugares=(), indisponiveis=(), abertos=None, agora=600,
+        ausentes=None, presentes=None):
     barbeiros = [barbeiro()] if barbeiros is None else barbeiros
     return DiaFila(
+        ausentes={b.id: b for b in (ausentes or [])}, presentes=presentes or {},
         agora_min=agora, barbeiros=barbeiros, lugares=list(lugares),
         indisponiveis=set(indisponiveis),
         nomes={1: "JP", 2: "Rian", 3: "Gabriel"},
@@ -752,3 +754,157 @@ def test_por_na_fila_sem_telefone(cliente, painel):
 def test_lugar_inexistente(cliente, painel):
     status, _ = post(cliente, "/api/admin/fila/42/remover")
     assert status == 404
+
+
+# ================================================================ CHEGOU / 19h
+
+def test_barbeiro_que_nao_chegou_tem_a_fila_fechada(cliente, ambiente):
+    ambiente["dia"] = dia(barbeiros=[barbeiro(1)], ausentes=[barbeiro(2)])
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    rian = next(b for b in corpo["barbeiros"] if b["id"] == 2)
+    assert rian["aberta"] is False
+    assert rian["motivo"] == "Ainda não chegou"
+    assert corpo["qualquer_um"]["aberta"] is True
+    status, resp = entrar(cliente, barbeiro_id=2)
+    assert status == 409
+    assert "ainda não chegou" in resp["erro"]
+
+
+def test_qualquer_um_conta_so_quem_chegou(cliente, ambiente):
+    # O JP chegou e tem 2 esperando; o Rian não chegou: quem entra espera o JP.
+    ambiente["dia"] = dia(barbeiros=[barbeiro(1)], ausentes=[barbeiro(2)],
+                          lugares=[lugar(1, None), lugar(2, None)])
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    assert corpo["qualquer_um"]["espera_min"] == 60
+
+
+def test_ninguem_chegou_ainda_nao_abriu(cliente, ambiente):
+    ambiente["dia"] = dia(barbeiros=[], abertos=[], ausentes=[barbeiro(1), barbeiro(2)])
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    assert corpo["qualquer_um"]["motivo"] == "Ainda não abriu"
+    status, resp = entrar(cliente, barbeiro_id=None)
+    assert status == 409
+    assert resp["erro"] == "A fila de hoje ainda não abriu."
+
+
+def test_antes_das_9_mostra_a_hora_mesmo_sem_ninguem(cliente, ambiente):
+    ambiente["dia"] = dia(barbeiros=[], abertos=[], agora=500,
+                          ausentes=[barbeiro(1, abertura=540), barbeiro(2, abertura=600)])
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    assert corpo["abre_as"] == "09:00"
+    assert next(b for b in corpo["barbeiros"] if b["id"] == 1)["motivo"] == "Ainda não abriu"
+
+
+def test_ausente_depois_do_expediente_e_fila_fechada(cliente, ambiente):
+    ambiente["dia"] = dia(barbeiros=[barbeiro(1)], agora=1150,
+                          ausentes=[barbeiro(2, abertura=540, fechamento=1080)])
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    assert next(b for b in corpo["barbeiros"] if b["id"] == 2)["motivo"] == "Fila fechada"
+
+
+def test_fila_fecha_as_19h_mesmo_vazia(cliente, ambiente):
+    ambiente["dia"] = dia(agora=1139)                     # 18:59
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    assert corpo["qualquer_um"]["aberta"] is True
+    assert corpo["ultima_entrada"] == "19:00"
+    ambiente["dia"] = dia(agora=1140)                     # 19:00
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    assert corpo["qualquer_um"]["aberta"] is False
+    assert corpo["qualquer_um"]["motivo"] == "Fila fechada"
+    assert next(b for b in corpo["barbeiros"] if b["id"] == 1)["motivo"] == "Fila fechada"
+    status, resp = entrar(cliente, barbeiro_id=None)
+    assert status == 409
+    assert resp["erro"] == "A fila de hoje já fechou."
+
+
+def test_fila_cheia_fecha_antes_das_19h(cliente, ambiente):
+    # 17:00, um barbeiro até 20:00 e 6 cortes de 30 min na frente: não cabe mais.
+    ambiente["dia"] = dia(agora=1020, barbeiros=[barbeiro(livre=1020)],
+                          lugares=[lugar(i, None) for i in range(1, 7)])
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    assert corpo["qualquer_um"]["aberta"] is False
+
+
+def test_painel_por_na_fila_vale_depois_das_19h(cliente, painel):
+    painel["dia"] = dia(agora=1170)
+    status, _ = post(cliente, "/api/admin/fila", {"nome": "Seu Zé", "servico_id": 1})
+    assert status == 201
+
+
+@pytest.fixture
+def presenca(painel, monkeypatch):
+    marcados = []
+
+    def marcar(c, data, barbeiro_id, presente):
+        if barbeiro_id not in (1, 2, 3):
+            return False
+        marcados.append((data, barbeiro_id, presente))
+        return True
+    monkeypatch.setattr(fila_dados, "marcar_presenca", marcar)
+    painel["marcados"] = marcados
+    return painel
+
+
+def test_barbeiro_marca_que_chegou(cliente, presenca):
+    status, corpo = post(cliente, "/api/admin/fila/presenca", {"presente": True},
+                         papel="barbeiro", barbeiro_id=2)
+    assert status == 200
+    assert corpo == {"barbeiro_id": 2, "presente": True}
+    assert presenca["marcados"] == [("2026-12-21", 2, True)]
+    assert presenca["conn"].commits == 1
+
+
+def test_barbeiro_so_marca_ele_mesmo(cliente, presenca):
+    status, _ = post(cliente, "/api/admin/fila/presenca", {"presente": False, "barbeiro_id": 3},
+                     papel="barbeiro", barbeiro_id=2)
+    assert status == 200
+    assert presenca["marcados"] == [("2026-12-21", 2, False)]
+
+
+def test_dono_e_salao_marcam_qualquer_um(cliente, presenca):
+    for papel in ("master", "salao"):
+        status, _ = post(cliente, "/api/admin/fila/presenca", {"presente": True, "barbeiro_id": 3},
+                         papel=papel)
+        assert status == 200
+    assert [m[1] for m in presenca["marcados"]] == [3, 3]
+    status, corpo = post(cliente, "/api/admin/fila/presenca", {"presente": True})
+    assert status == 400
+    assert corpo["erro"] == "Escolha o barbeiro."
+
+
+def test_presenca_valida_o_pedido(cliente, presenca, monkeypatch):
+    status, _ = post(cliente, "/api/admin/fila/presenca", {"presente": "sim", "barbeiro_id": 1})
+    assert status == 400
+    status, _ = post(cliente, "/api/admin/fila/presenca", {"presente": True, "barbeiro_id": 9})
+    assert status == 404
+    monkeypatch.setattr(fila_dados, "dia_de_fila", lambda c, d: False)
+    status, corpo = post(cliente, "/api/admin/fila/presenca", {"presente": True, "barbeiro_id": 1})
+    assert status == 409
+    assert presenca["marcados"] == []
+    assert cliente.post("/api/admin/fila/presenca", json={"presente": True}).status_code == 401
+
+
+def test_painel_mostra_quem_chegou(cliente, painel):
+    desde = datetime(2026, 12, 21, 11, 52, tzinfo=timezone.utc)
+    painel["dia"] = dia(barbeiros=[barbeiro(1)], ausentes=[barbeiro(2)], presentes={1: desde})
+    corpo = json.loads(cliente.get("/api/admin/fila", headers=cabecalho()).data)
+    assert corpo["presenca"] == [
+        {"id": 1, "nome": "JP", "presente": True, "desde": "2026-12-21T11:52:00+00:00"},
+        {"id": 2, "nome": "Rian", "presente": False, "desde": None},
+    ]
+    corpo = json.loads(cliente.get("/api/admin/fila", headers=cabecalho("barbeiro", 2)).data)
+    assert [p["id"] for p in corpo["presenca"]] == [2]
+
+
+def test_painel_sem_dia_de_fila_nao_tem_presenca(cliente, painel, monkeypatch):
+    monkeypatch.setattr(fila_dados, "dia_de_fila", lambda c, d: False)
+    corpo = json.loads(cliente.get("/api/admin/fila", headers=cabecalho()).data)
+    assert corpo["presenca"] == []
+
+
+def test_so_presentes_separa_quem_nao_chegou():
+    jp, rian = barbeiro(1), barbeiro(2)
+    trabalhando, abertos, ausentes = fila_dados.so_presentes([jp, rian], {1, 2}, {1: "x"})
+    assert trabalhando == [jp]
+    assert abertos == {1}
+    assert ausentes == {2: rian}

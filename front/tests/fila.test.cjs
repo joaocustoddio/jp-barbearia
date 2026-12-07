@@ -535,7 +535,7 @@ test('painel fila: cliente de barbeiro indisponível vai para outro', async t =>
   }, comoAdmin('master'));
   await page.evaluate(() => renderFila());
   const card = page.locator('.pf-card', {hasText:'Ana'});
-  await card.getByText('Barbeiro indisponível hoje').waitFor();
+  await card.getByText('Barbeiro fora da fila').waitFor();
   await card.getByText('JP', {exact:false}).first().waitFor();
   assert.equal(await page.locator('[data-barbeiro="1"]').count(), 0, 'nada pode ir para o barbeiro ausente');
   assert.equal(await card.locator('.pf-quem').inputValue(), '2');
@@ -552,7 +552,7 @@ test('painel fila: chamado de barbeiro indisponível aparece', async t => {
   }, comoAdmin('master'));
   await page.evaluate(() => renderFila());
   const bloco = page.locator('.fila-bloco', {hasText:'JP'});
-  await bloco.getByText('indisponível hoje').waitFor();
+  await bloco.getByText('fora da fila').waitFor();
   await bloco.getByRole('button', {name:'Não veio'}).waitFor();
   assert.equal(await bloco.getByRole('button', {name:'Chamar próximo'}).count(), 0);
 });
@@ -593,4 +593,70 @@ test('painel: no dia de fila a Fila vai pra frente da barra e abre primeiro', as
   const barra = await page.locator('.barra .aba').allInnerTexts();
   assert.deepEqual(barra.map(s => s.trim()), ['Fila', 'Agenda', 'Caderninho', 'Meus cortes', 'Mais']);
   assert.equal(await page.locator('.barra .aba.ativa').innerText(), 'Fila');
+});
+
+// ---------------------------------------------------------------- "Cheguei" e 19h
+
+test('fila: barbeiro que não chegou aparece apagado e diz até que horas entra', async t => {
+  const {page} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': {...filaHoje, ultima_entrada:'19:00', barbeiros:[
+      {id:1, nome:'JP', foto:null, aberta:false, motivo:'Ainda não chegou', esperando:0, espera_min:null},
+      filaHoje.barbeiros[1]]},
+    'GET /api/servicos': servicos,
+  });
+  const jp = page.locator('.cartao-barbeiro', {hasText:'JP'});
+  await jp.getByText('Ainda não chegou').waitFor();
+  assert.equal(await jp.isDisabled(), true);
+  await page.getByText('Dá pra entrar na fila até as 19:00 (antes, se ela encher).').waitFor();
+});
+
+const comPresenca = (presenca, extra={}) => ({...listagem([]), presenca, ...extra});
+
+test('painel fila: barbeiro toca em Cheguei e depois sai da fila', async t => {
+  const estado = {presente:false};
+  const desde = '2026-12-22T11:52:00+00:00';   // 08:52 em Brasília
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': () => comPresenca([{id:2, nome:'Rian', presente:estado.presente,
+      desde:estado.presente ? desde : null}]),
+    'POST /api/admin/fila/presenca': (req) => { estado.presente = req.postDataJSON().presente;
+      return {barbeiro_id:2, presente:estado.presente}; },
+  }, comoAdmin('barbeiro'));
+  await page.evaluate(() => renderFila());
+  await page.getByText('Você ainda não está disponível para a fila').waitFor();
+  assert.equal(await page.getByText('Nenhum barbeiro trabalhando hoje.').count(), 0);
+  await page.getByRole('button', {name:'Cheguei, estou disponível'}).click();
+  await page.getByText('Você está na fila desde 08:52').waitFor();
+  const sair = page.getByRole('button', {name:'Sair da fila'});
+  await sair.click();
+  await page.getByRole('button', {name:'Confirmar'}).click();
+  await page.getByRole('button', {name:'Cheguei, estou disponível'}).waitFor();
+  const posts = requisicoes.filter(r => r.url.pathname === '/api/admin/fila/presenca').map(r => r.body);
+  assert.deepEqual(posts, [{presente:true}, {presente:false}]);
+});
+
+test('painel fila: dono marca quem chegou', async t => {
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': comPresenca([
+      {id:1, nome:'JP', presente:true, desde:'2026-12-22T12:01:00+00:00'},
+      {id:2, nome:'Rian', presente:false, desde:null}]),
+    'POST /api/admin/fila/presenca': {barbeiro_id:2, presente:true},
+  }, comoAdmin('master'));
+  await page.evaluate(() => renderFila());
+  const jp = page.locator('.pf-presenca-item', {hasText:'JP'});
+  await jp.getByText('Na fila desde 09:01').waitFor();
+  const rian = page.locator('.pf-presenca-item', {hasText:'Rian'});
+  await rian.getByText('Ainda não chegou').waitFor();
+  await rian.getByRole('button', {name:'Cheguei'}).click();
+  await new Promise(r => setTimeout(r, 300));
+  const post = requisicoes.find(r => r.url.pathname === '/api/admin/fila/presenca');
+  assert.deepEqual(post.body, {barbeiro_id:2, presente:true});
+});
+
+test('painel fila: fora do dia de fila não tem Cheguei', async t => {
+  const {page} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': {...listagem([]), dia_de_fila:false, presenca:[]},
+  }, comoAdmin('barbeiro'));
+  await page.evaluate(() => renderFila());
+  await page.getByText('Hoje não é dia de fila.').waitFor();
+  assert.equal(await page.locator('.pf-presenca').count(), 0);
 });

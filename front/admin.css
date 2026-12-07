@@ -2244,6 +2244,18 @@ table.tabela .btn-mini {
 .painel-fila .pf-final { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--borda); }
 
 .painel-fila .pf-topo .btn-mini { min-height: 40px; }
+.painel-fila .pf-presenca { margin: 14px 0; padding: 14px; background: var(--card); border: 1px solid var(--borda); border-radius: var(--raio-md); display: grid; gap: 10px; }
+.painel-fila .pf-presenca h3 { margin: 0; font-size: 1.05rem; }
+.painel-fila .pf-presenca p { margin: 0; display: grid; gap: 4px; }
+.painel-fila .pf-presenca p span { color: var(--texto-suave); font-size: 13px; }
+.painel-fila .pf-presenca-falta { border-color: var(--acento); background: var(--acento-fraco); }
+.painel-fila .pf-presenca-ok { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.painel-fila .pf-cheguei { min-height: 52px; width: 100%; font-size: 1rem; }
+.painel-fila .pf-presenca-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--borda); }
+.painel-fila .pf-presenca-item > span { display: grid; gap: 2px; min-width: 0; }
+.painel-fila .pf-presenca-item small { color: var(--texto-suave); font-size: 13px; }
+.painel-fila .pf-presenca .btn-mini { min-height: 40px; padding: 0 16px; border-radius: 999px; }
+.painel-fila .pf-sair-fila { background: transparent; color: var(--erro); border-color: var(--erro); }
 
 /* Celular: com a aba Fila, 6 abas não cabem numa linha. Viram 2 linhas de 3. */
 @media (max-width: 400px) {

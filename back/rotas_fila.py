@@ -18,9 +18,10 @@ from agendamentos import (
     cliente_esta_bloqueado,
 )
 from auth import barbeiro_do_escopo, somente_master, token_requerido
-from horarios import min_para_hhmm
+from horarios import hhmm_para_min, min_para_hhmm
 import notificacoes
-from config import INTERVALO_MINUTOS, TOLERANCIA_FILA_MIN, agora_br, data_hoje
+from config import (FILA_ULTIMA_ENTRADA, INTERVALO_MINUTOS, TOLERANCIA_FILA_MIN, agora_br,
+                    data_hoje)
 from database import get_connection
 from extensoes import app, limiter
 from precos import servico_na_data
@@ -33,6 +34,7 @@ MSG_REPETIDO = ("Esse telefone já está na fila. Abra o link que você recebeu 
 MSG_FECHOU_BARBEIRO = "A fila de hoje já fechou para esse barbeiro."
 MSG_FECHOU = "A fila de hoje já fechou."
 MSG_NAO_ABRIU = "A fila de hoje ainda não abriu."
+MSG_NAO_CHEGOU = "Esse barbeiro ainda não chegou. Escolha outro ou \"Qualquer um\"."
 MSG_SEM_FILA = "Hoje o atendimento é com horário marcado. Agende pelo site."
 MSG_LINK = "Esse link não vale mais."
 
@@ -74,13 +76,22 @@ def _espera_para_novo(dia, barbeiro_id, duracao):
 def _motivo_fechada(dia, barbeiro_id, duracao):
     """None se dá pra entrar na fila de `barbeiro_id` (None = qualquer um); senão a mensagem."""
     trabalhando = {b.id: b for b in dia.barbeiros}
+    if dia.agora_min >= hhmm_para_min(FILA_ULTIMA_ENTRADA):
+        return MSG_FECHOU_BARBEIRO if barbeiro_id is not None else MSG_FECHOU
     if barbeiro_id is not None:
+        ausente = dia.ausentes.get(barbeiro_id)
+        if ausente:
+            if dia.agora_min < ausente.abertura:
+                return MSG_NAO_ABRIU
+            return MSG_NAO_CHEGOU if dia.agora_min < ausente.fechamento else MSG_FECHOU_BARBEIRO
         if barbeiro_id not in trabalhando:
             return MSG_FECHOU_BARBEIRO
         if barbeiro_id not in dia.abertos_agora:
             return MSG_NAO_ABRIU if dia.agora_min < trabalhando[barbeiro_id].abertura else MSG_FECHOU_BARBEIRO
     elif not dia.abertos_agora:
-        ainda_vai_abrir = any(dia.agora_min < b.abertura for b in dia.barbeiros)
+        # Barbeiro que ainda não chegou conta como "vai abrir" até o fim do expediente dele.
+        ainda_vai_abrir = (any(dia.agora_min < b.abertura for b in dia.barbeiros)
+                           or any(dia.agora_min < b.fechamento for b in dia.ausentes.values()))
         return MSG_NAO_ABRIU if ainda_vai_abrir else MSG_FECHOU
     if not fila.cabe_mais_um(dia.agora_min, _abertos(dia), dia.lugares, barbeiro_id, duracao):
         return MSG_FECHOU_BARBEIRO if barbeiro_id is not None else MSG_FECHOU
@@ -119,12 +130,14 @@ def fila_de_hoje():
     barbeiros = []
     for bid, nome in sorted(dia.nomes.items()):
         motivo = None
-        if bid not in trabalhando:
+        if bid not in trabalhando and bid not in dia.ausentes:
             motivo = "De folga hoje"
         else:
             fechada = _motivo_fechada(dia, bid, INTERVALO_MINUTOS)
             if fechada == MSG_NAO_ABRIU:
                 motivo = "Ainda não abriu"
+            elif fechada == MSG_NAO_CHEGOU:
+                motivo = "Ainda não chegou"
             elif fechada:
                 motivo = "Fila fechada"
         aberta = motivo is None
@@ -137,11 +150,13 @@ def fila_de_hoje():
         })
     fechada_qualquer = _motivo_fechada(dia, None, INTERVALO_MINUTOS)
     qualquer_aberta = fechada_qualquer is None
-    ainda_vai_abrir = [b.abertura for b in dia.barbeiros if dia.agora_min < b.abertura]
+    ainda_vai_abrir = [b.abertura for b in list(dia.barbeiros) + list(dia.ausentes.values())
+                       if dia.agora_min < b.abertura]
     return jsonify({
         "dia_de_fila": True,
         "periodo": periodo,
         "dias_fila": dias_fila,
+        "ultima_entrada": FILA_ULTIMA_ENTRADA,
         "barbeiros": barbeiros,
         "abre_as": (min_para_hhmm(min(ainda_vai_abrir))
                     if ainda_vai_abrir and not dia.abertos_agora else None),
@@ -403,7 +418,36 @@ def painel_fila():
         "indisponiveis": sorted(dia.indisponiveis),
         "nomes": {str(k): v for k, v in dia.nomes.items()},
         "tolerancia_min": TOLERANCIA_FILA_MIN,
+        # Quem chegou ("Cheguei") e quem ainda não, só em dia de fila.
+        "presenca": [{"id": bid, "nome": dia.nomes.get(bid), "presente": bid in dia.presentes,
+                      "desde": _iso(dia.presentes.get(bid))}
+                     for bid in sorted({b.id for b in dia.barbeiros} | set(dia.ausentes))
+                     if dia_de_fila and (escopo is None or bid == escopo)],
     })
+
+
+@app.route("/api/admin/fila/presenca", methods=["POST"])
+@token_requerido
+def marcar_presenca():
+    """ "Cheguei" / "Sair da fila". O barbeiro marca só a si; dono e salão, qualquer um."""
+    dados = request.get_json(silent=True)
+    if not isinstance(dados, dict) or type(dados.get("presente")) is not bool:
+        return jsonify({"erro": "Dados inválidos."}), 400
+    barbeiro_id = _barbeiro_da_acao(dados, barbeiro_do_escopo())
+    if barbeiro_id is None:
+        return jsonify({"erro": "Escolha o barbeiro."}), 400
+    hoje = data_hoje().isoformat()
+    conn = get_connection()
+    try:
+        if not fila_dados.dia_de_fila(conn, hoje) or dia_fechado(hoje)[0]:
+            return jsonify({"erro": "Hoje não é dia de fila."}), 409
+        if not fila_dados.marcar_presenca(conn, hoje, barbeiro_id, dados["presente"]):
+            conn.rollback()
+            return jsonify({"erro": "Barbeiro não encontrado."}), 404
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"barbeiro_id": barbeiro_id, "presente": dados["presente"]})
 
 
 @app.route("/api/admin/fila", methods=["POST"])

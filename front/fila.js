@@ -158,6 +158,7 @@ async function mostrarEscolha() {
     <h1 class="fila-titulo">Fila agora</h1>
     <p class="fila-texto">Atendimento por ordem de chegada. Entre na fila pelo celular e chegue perto da sua vez.</p>
     ${hoje.abre_as ? `<p class="fila-aviso">A fila abre às ${esc(hoje.abre_as)}.</p>` : ""}
+    ${hoje.ultima_entrada ? `<p class="fila-aviso">Dá pra entrar na fila até as ${esc(hoje.ultima_entrada)} (antes, se ela encher).</p>` : ""}
     <div class="fila-cartoes" role="group" aria-label="Escolha o barbeiro">
       <button type="button" class="cartao-barbeiro" data-id="" ${qualquer.aberta ? "" : "disabled"} aria-pressed="false">
         <span class="cartao-avatar">★</span>

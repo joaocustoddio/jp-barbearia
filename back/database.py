@@ -462,6 +462,16 @@ def init_db():
     # Quando o cliente tocou em "Estou indo" depois de chamado (aparece no painel).
     cur.execute("ALTER TABLE fila ADD COLUMN IF NOT EXISTS confirmou_em TIMESTAMPTZ")
     cur.execute("CREATE INDEX IF NOT EXISTS ix_fila_data_status ON fila (data, status)")
+    # Quem tocou em "Cheguei" em cada dia de fila. Sem linha = ainda não chegou
+    # (ou saiu da fila): a fila dele fica fechada e ele sai da conta da espera.
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS fila_presenca (
+            data TEXT NOT NULL,
+            barbeiro_id INTEGER NOT NULL REFERENCES barbeiros (id),
+            desde TIMESTAMPTZ NOT NULL DEFAULT now(),
+            PRIMARY KEY (data, barbeiro_id)
+        )
+    """)
     # Um lugar ativo por telefone por dia: a última defesa contra o clique duplo.
     cur.execute("""
         CREATE UNIQUE INDEX IF NOT EXISTS ux_fila_telefone_ativo
