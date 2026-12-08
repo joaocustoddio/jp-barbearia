@@ -344,6 +344,40 @@ test('agendar: ?servico= já vem escolhido', async t => {
   assert.equal(await page.evaluate(() => state.servico && state.servico.nome), 'Barba');
 });
 
+// O passo 1 mostra o preço de hoje; o dia escolhido pode ter outra tabela.
+const degradeNaData = (preco) => (req, u) => u.searchParams.get('data')
+  ? SERVICOS.map(s => s.id === 1 ? {...s, preco} : s) : SERVICOS;
+
+async function horariosDoDegrade(t, preco) {
+  const {page} = await pagina(t, 'agendar.html?servico=1',
+    apiAgendar({'GET /api/servicos': degradeNaData(preco)}));
+  await page.locator('.card-opcao', {hasText: 'Rian'}).first().click();
+  await page.getByRole('button', {name: 'Ver horários disponíveis'}).click();
+  await page.getByRole('button', {name: '10:00', exact: true}).waitFor();
+  return page;
+}
+
+test('agendar: dia com outro preço avisa antes do horário', async t => {
+  const page = await horariosDoDegrade(t, 50);
+  const aviso = page.locator('.aviso-preco');
+  await aviso.waitFor();
+  assert.equal((await aviso.innerText()).replace(/\s+/g, ' ').trim(),
+    'Preço diferente nesse dia: o Degradê sai por R$ 50,00 (hoje, R$ 40,00).');
+  await foto(page, 'agendar-aviso-preco.png');
+  await page.getByRole('button', {name: '10:00', exact: true}).click();
+  await page.locator('.resumo-linha.total', {hasText: 'R$ 50,00'}).waitFor();
+});
+
+test('agendar: dia com o mesmo preço não avisa', async t => {
+  const page = await horariosDoDegrade(t, 40);
+  assert.equal(await page.locator('.aviso-preco').count(), 0);
+});
+
+test('agendar: dia mais barato também avisa', async t => {
+  const page = await horariosDoDegrade(t, 35);
+  await page.locator('.aviso-preco', {hasText: /sai por R\$\s35,00 \(hoje, R\$\s40,00\)/}).waitFor();
+});
+
 test('agendar: ?servico= que não existe começa do passo 1', async t => {
   const {page} = await pagina(t, 'agendar.html?servico=999', apiAgendar());
   await page.getByRole('heading', {name: 'Escolha o serviço'}).waitFor();

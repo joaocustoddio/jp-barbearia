@@ -181,6 +181,19 @@ a { color: inherit; }
   margin: 0 0 24px;
 }
 
+/* ---------- Aviso de preço diferente no dia escolhido ---------- */
+.aviso-preco {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--texto);
+  background: var(--acento-fraco);
+  border: 1px solid var(--acento);
+  border-radius: var(--raio-sm);
+}
+.aviso-preco b { color: var(--acento); }
+
 /* ---------- Aviso de "pulou de dia" (discreto, não é erro) ---------- */
 .aviso-dia-pulado {
   display: flex;

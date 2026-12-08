@@ -221,6 +221,7 @@ async function renderPassoServico() {
 
 function escolherServico(s) {
   state.servico = s;
+  state.precoHoje = s.preco;   // o que o cliente viu no passo 1 (tabela de hoje)
   pixel("ViewContent", {
     content_name: s.nome, content_type: "product",
     value: Number(s.preco) || 0, currency: "BRL",
@@ -610,6 +611,15 @@ async function renderPassoHorario() {
     const servicoNaData = catalogo.find((s) => Number(s.id) === Number(state.servico.id));
     if (!servicoNaData) throw new Error("Este serviço não está mais disponível. Escolha outro serviço.");
     state.servico = servicoNaData;
+    // Preço de fim de ano (ou reajuste): avisa já no horário, não só no resumo.
+    if (state.precoHoje != null && Number(servicoNaData.preco) !== Number(state.precoHoje)) {
+      const avisoPreco = document.createElement("p");
+      avisoPreco.className = "aviso-preco";
+      avisoPreco.innerHTML = `<b>Preço diferente nesse dia:</b> o ${servicoNaData.nome} sai por ` +
+        `R$&nbsp;${Number(servicoNaData.preco).toFixed(2).replace(".", ",")} ` +
+        `(hoje, R$&nbsp;${Number(state.precoHoje).toFixed(2).replace(".", ",")}).`;
+      areaHorarios.before(avisoPreco);
+    }
     const grid = document.createElement("div");
     grid.className = "grid-horarios";
 
