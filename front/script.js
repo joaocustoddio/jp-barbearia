@@ -538,6 +538,16 @@ function renderPassoData() {
    ===================================================== */
 const LIMITE_DIAS_BUSCA_AUTOMATICA = 7; // teto = janela de 1 semana (hoje + 7)
 
+/** "Preço diferente nesse dia: Degradê sai por R$ 50,00 de 14/12 a 30/12". O período
+ *  vem de PRECOS_FIM_DE_ANO (alerta.js); fora dele, só o preço. */
+function textoAvisoPreco(servico, data) {
+  const preco = `R$&nbsp;${Number(servico.preco).toFixed(2).replace(".", ",")}`;
+  const texto = `<b>Preço diferente nesse dia:</b> ${servico.nome} sai por ${preco}`;
+  const p = typeof PRECOS_FIM_DE_ANO !== "undefined" ? PRECOS_FIM_DE_ANO : null;
+  if (!p || data < p.inicio || data > p.fim) return `${texto}.`;
+  return `${texto} de ${diaMesBR(p.inicio)} a ${diaMesBR(p.fim)}.`;
+}
+
 async function renderPassoHorario() {
   elConteudo.innerHTML = "";
   elConteudo.appendChild(botaoVoltar(() => irParaPasso(2)));
@@ -615,9 +625,7 @@ async function renderPassoHorario() {
     if (state.precoHoje != null && Number(servicoNaData.preco) !== Number(state.precoHoje)) {
       const avisoPreco = document.createElement("p");
       avisoPreco.className = "aviso-preco";
-      avisoPreco.innerHTML = `<b>Preço diferente nesse dia:</b> o ${servicoNaData.nome} sai por ` +
-        `R$&nbsp;${Number(servicoNaData.preco).toFixed(2).replace(".", ",")} ` +
-        `(hoje, R$&nbsp;${Number(state.precoHoje).toFixed(2).replace(".", ",")}).`;
+      avisoPreco.innerHTML = textoAvisoPreco(servicoNaData, dataUsada);
       areaHorarios.before(avisoPreco);
     }
     const grid = document.createElement("div");

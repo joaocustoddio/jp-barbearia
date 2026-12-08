@@ -361,8 +361,8 @@ test('agendar: dia com outro preço avisa antes do horário', async t => {
   const page = await horariosDoDegrade(t, 50);
   const aviso = page.locator('.aviso-preco');
   await aviso.waitFor();
-  assert.equal((await aviso.innerText()).replace(/\s+/g, ' ').trim(),
-    'Preço diferente nesse dia: o Degradê sai por R$ 50,00 (hoje, R$ 40,00).');
+  assert.match((await aviso.innerText()).replace(/\s+/g, ' ').trim(),
+    /^Preço diferente nesse dia: Degradê sai por R\$ 50,00/);
   await foto(page, 'agendar-aviso-preco.png');
   await page.getByRole('button', {name: '10:00', exact: true}).click();
   await page.locator('.resumo-linha.total', {hasText: 'R$ 50,00'}).waitFor();
@@ -375,7 +375,19 @@ test('agendar: dia com o mesmo preço não avisa', async t => {
 
 test('agendar: dia mais barato também avisa', async t => {
   const page = await horariosDoDegrade(t, 35);
-  await page.locator('.aviso-preco', {hasText: /sai por R\$\s35,00 \(hoje, R\$\s40,00\)/}).waitFor();
+  await page.locator('.aviso-preco', {hasText: /sai por R\$\s35,00/}).waitFor();
+});
+
+test('agendar: aviso de preço diz o período', async t => {
+  const {page} = await pagina(t, 'agendar.html', apiAgendar());
+  await page.locator('.card-opcao').first().waitFor();
+  const texto = (html) => html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ');
+  const dentro = await page.evaluate(() => textoAvisoPreco({nome: 'Degradê', preco: 50}, '2026-12-15'));
+  assert.equal(texto(dentro), 'Preço diferente nesse dia: Degradê sai por R$ 50,00 de 14/12 a 30/12.');
+  const primeiro = await page.evaluate(() => textoAvisoPreco({nome: 'Barba', preco: 35}, '2026-12-14'));
+  assert.equal(texto(primeiro), 'Preço diferente nesse dia: Barba sai por R$ 35,00 de 14/12 a 30/12.');
+  const fora = await page.evaluate(() => textoAvisoPreco({nome: 'Degradê', preco: 40}, '2026-12-31'));
+  assert.equal(texto(fora), 'Preço diferente nesse dia: Degradê sai por R$ 40,00.');
 });
 
 test('agendar: ?servico= que não existe começa do passo 1', async t => {
