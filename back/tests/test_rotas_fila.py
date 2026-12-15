@@ -666,6 +666,27 @@ def test_barbeiro_nao_mexe_na_fila_de_outro(cliente, painel):
     assert painel["regs"][1]["status"] == "aguardando"
 
 
+def test_qualquer_um_chamado_por_outro_some_do_painel_do_barbeiro(cliente, painel):
+    """Cliente de "qualquer um" que o JP chamou é do JP: não aparece no painel do Rian."""
+    painel["adicionar"](1, barbeiro_id=None, status="chamado", atendido_por=1)
+    painel["adicionar"](2, barbeiro_id=None)
+    r = cliente.get("/api/admin/fila", headers=cabecalho("barbeiro", 2))
+    assert [l["id"] for l in json.loads(r.data)["lugares"]] == [2]
+    r = cliente.get("/api/admin/fila", headers=cabecalho("barbeiro", 1))
+    assert [l["id"] for l in json.loads(r.data)["lugares"]] == [1, 2]
+
+
+def test_barbeiro_nao_mexe_no_chamado_de_outro(cliente, painel):
+    painel["adicionar"](1, barbeiro_id=None, status="chamado", atendido_por=1)
+    for acao in ("nao-veio", "comecar", "remover"):
+        status, corpo = post(cliente, f"/api/admin/fila/1/{acao}", papel="barbeiro", barbeiro_id=2)
+        assert status == 403, acao
+        assert corpo["erro"] == rotas_fila.MSG_ESCOPO
+    assert painel["regs"][1]["status"] == "chamado"
+    status, _ = post(cliente, "/api/admin/fila/1/nao-veio", papel="salao")
+    assert status == 200
+
+
 def test_comecar_cria_agendamento_da_fila(cliente, painel, monkeypatch):
     chamadas = []
 

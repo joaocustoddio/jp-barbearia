@@ -346,10 +346,13 @@ MSG_ESCOPO = "Esse cliente está na fila de outro barbeiro."
 
 
 def _pode_mexer(reg, escopo):
-    """Barbeiro mexe só na própria fila e na de qualquer um; dono e salão em todas."""
+    """Barbeiro mexe só na própria fila e na de qualquer um; dono e salão em todas.
+    Quem já foi chamado é de quem chamou (um "qualquer um" chamado pelo JP sai do painel do Rian)."""
     if escopo is None:
         return True
-    return reg["barbeiro_id"] in (None, escopo) or reg["atendido_por"] == escopo
+    if reg["atendido_por"] is not None:
+        return reg["atendido_por"] == escopo
+    return reg["barbeiro_id"] in (None, escopo)
 
 
 def _barbeiro_da_acao(dados, escopo):
