@@ -297,12 +297,21 @@ const DIAS_SEMANA_CURTO = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
    na faixa. Quem manda de verdade continua sendo o backend + a checagem de
    disponibilidade; se mudar DIAS_FECHADOS no .env, ajuste aqui também. */
 const DIAS_FECHADOS_FRONT = [0];
+/* Datas que abrem mesmo num dia fechado: os dias especiais que o dono cadastra
+   no painel (vêm de /api/funcionamento). Se a chamada falhar, os domingos
+   ficam fechados, como sempre foram. */
+let datasAbertasFront = [];
+const carregandoDatasAbertas = API.funcionamento()
+  .then((f) => { datasAbertasFront = ((f && f.dias_especiais) || []).map((d) => d.data); })
+  .catch(() => {});
 
 function diaEstaFechado(dataObj) {
+  if (datasAbertasFront.includes(dataLocalISO(dataObj))) return false;
   return DIAS_FECHADOS_FRONT.includes(dataObj.getDay());
 }
 
-function renderPassoData() {
+async function renderPassoData() {
+  await carregandoDatasAbertas;   // quase sempre já chegou: a pessoa ainda escolheu serviço e barbeiro
   elConteudo.innerHTML = "";
   elConteudo.appendChild(botaoVoltar(() => irParaPasso(1)));
   elConteudo.insertAdjacentHTML("beforeend", cabecalhoPasso("Escolha a data", `Para o serviço de ${state.servico.nome} com ${state.barbeiro.nome}`));
@@ -432,6 +441,11 @@ function renderPassoData() {
     pill.className = "dia-pill" + (state.data === iso ? " selecionado" : "");
     pill.dataset.data = iso;
     pill.disabled = fechado;
+    // Domingo (dia que costuma fechar) aberto no painel: borda dourada e selo "Aberto".
+    if (!fechado && DIAS_FECHADOS_FRONT.includes(d.getDay())) {
+      pill.classList.add("dia-especial");
+      pill.title = "Aberto neste dia";
+    }
 
     const topo = i === 0 ? "Hoje" : (i === 1 ? "Amanhã" : DIAS_SEMANA_CURTO[d.getDay()]);
     pill.innerHTML = `<span class="dia-pill-topo">${topo}</span><span class="dia-pill-num">${d.getDate()}</span>`;

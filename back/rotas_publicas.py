@@ -18,6 +18,7 @@ from config import agora_br, FUSO_BR, NOMES_DIAS, data_hoje
 from horarios import hhmm_para_min
 from precos import catalogo_na_data
 from database import get_connection
+import dias_especiais
 from extensoes import app, limiter
 from validacoes import dia_fechado, horario_do_dia, validar_telefone
 import notificacoes
@@ -69,8 +70,11 @@ def funcionamento():
               and hhmm_para_min(info["abertura"]) <= agora_min < hhmm_para_min(info["fechamento"]))
     segunda = hoje - timedelta(days=hoje.weekday())
     semana = [dict(do_dia(segunda + timedelta(days=i)), dia=NOMES_DIAS[i]) for i in range(7)]
+    # Dias com horário especial daqui pra frente (o agendar.html libera os domingos abertos).
+    especiais = sorted((d, h) for d, h in dias_especiais.todos().items() if d >= hoje.isoformat())
     return jsonify({"hoje": dict(info, data=hoje.isoformat(), aberto_agora=aberto),
-                    "semana": semana})
+                    "semana": semana,
+                    "dias_especiais": [{"data": d, "inicio": i, "fim": f} for d, (i, f) in especiais]})
 
 
 @app.route("/api/agendamentos", methods=["POST"])

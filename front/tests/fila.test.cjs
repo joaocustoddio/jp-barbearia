@@ -129,6 +129,110 @@ test('dias de fila: barbeiro não vê o cartão', async t => {
   assert.equal(await page.getByText('Dias de fila', {exact:true}).count(), 0);
 });
 
+// ---------------------------------------------------------------- dias especiais no painel
+
+const esperar = () => new Promise(r => setTimeout(r, 300));
+
+test('dias especiais: master adiciona um domingo com o horário', async t => {
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/expedientes': {fechado:true},
+    'GET /api/admin/dias-especiais': [],
+    'PUT /api/admin/dias-especiais/2026-12-20': {mensagem:'Dia 20/12/2026 salvo: 09:00 às 14:00.'},
+  }, comoAdmin('master'));
+  await page.evaluate(() => renderExpediente());
+  await page.getByText('Dias com horário especial', {exact:true}).waitFor();
+  await page.getByText('Nenhum dia especial cadastrado.').waitFor();
+  await page.locator('#esp-data').fill('2026-12-20');
+  await page.locator('#esp-inicio').fill('09:00');
+  await page.locator('#esp-fim').fill('14:00');
+  await page.getByRole('button', {name:'Adicionar dia'}).click();
+  await page.getByText('Dia 20/12/2026 salvo: 09:00 às 14:00.').waitFor();
+  const put = requisicoes.find(r => r.method === 'PUT');
+  assert.equal(put.url.pathname, '/api/admin/dias-especiais/2026-12-20');
+  assert.deepEqual(put.body, {inicio:'09:00', fim:'14:00'});
+  // O quadro de barbeiros do dia escolhido recarrega (o domingo pode ter aberto).
+  assert.ok(requisicoes.filter(r => r.url.pathname === '/api/admin/expedientes').length >= 2);
+});
+
+test('dias especiais: fechar antes de abrir não envia', async t => {
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/expedientes': {fechado:true}, 'GET /api/admin/dias-especiais': [],
+  }, comoAdmin('master'));
+  await page.evaluate(() => renderExpediente());
+  await page.locator('#esp-data').fill('2026-12-20');
+  await page.locator('#esp-inicio').fill('14:00');
+  await page.locator('#esp-fim').fill('09:00');
+  await page.getByRole('button', {name:'Adicionar dia'}).click();
+  await page.getByText('A hora de abrir tem que ser antes da de fechar.').waitFor();
+  assert.equal(requisicoes.filter(r => r.method === 'PUT').length, 0);
+});
+
+test('dias especiais: lista e edita trocando a data e o horário', async t => {
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/expedientes': {fechado:true},
+    'GET /api/admin/dias-especiais': [{data:'2026-12-20', inicio:'09:00', fim:'14:00'},
+                                      {data:'2026-12-26', inicio:'08:00', fim:'15:00'}],
+    'PUT /api/admin/dias-especiais/2026-12-27': {mensagem:'Dia 27/12/2026 salvo: 09:00 às 13:00.'},
+    'DELETE /api/admin/dias-especiais/2026-12-20': {mensagem:'ok'},
+  }, comoAdmin('master'));
+  await page.evaluate(() => renderExpediente());
+  const domingo = page.locator('.dias-esp-item', {hasText:'Dom 20/12'});
+  await domingo.getByText('09:00 às 14:00').waitFor();
+  await page.locator('.dias-esp-item', {hasText:'Sáb 26/12'}).getByText('08:00 às 15:00').waitFor();
+  await domingo.getByRole('button', {name:'Editar'}).click();
+  assert.equal(await page.locator('#esp-data').inputValue(), '2026-12-20');
+  assert.equal(await page.locator('#esp-inicio').inputValue(), '09:00');
+  await page.locator('#esp-data').fill('2026-12-27');
+  await page.locator('#esp-fim').fill('13:00');
+  await page.getByRole('button', {name:'Salvar alteração'}).click();
+  await page.getByText('Dia 27/12/2026 salvo: 09:00 às 13:00.').waitFor();
+  const mudancas = requisicoes.filter(r => r.method === 'PUT' || r.method === 'DELETE')
+    .map(r => `${r.method} ${r.url.pathname}`);
+  assert.deepEqual(mudancas, ['PUT /api/admin/dias-especiais/2026-12-27',
+                              'DELETE /api/admin/dias-especiais/2026-12-20']);
+  await page.getByRole('button', {name:'Adicionar dia'}).waitFor();   // formulário voltou ao normal
+});
+
+test('dias especiais: editar só o horário não apaga nada', async t => {
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/expedientes': {fechado:true},
+    'GET /api/admin/dias-especiais': [{data:'2026-12-26', inicio:'08:00', fim:'15:00'}],
+    'PUT /api/admin/dias-especiais/2026-12-26': {mensagem:'salvo'},
+  }, comoAdmin('master'));
+  await page.evaluate(() => renderExpediente());
+  await page.getByRole('button', {name:'Editar'}).click();
+  await page.locator('#esp-fim').fill('16:00');
+  await page.getByRole('button', {name:'Salvar alteração'}).click();
+  await page.getByText('salvo', {exact:true}).waitFor();
+  assert.deepEqual(requisicoes.find(r => r.method === 'PUT').body, {inicio:'08:00', fim:'16:00'});
+  assert.equal(requisicoes.filter(r => r.method === 'DELETE').length, 0);
+});
+
+test('dias especiais: remove com confirmação e mostra o aviso', async t => {
+  const aviso = 'Dia 20/12/2026 voltou ao normal. Atenção: 2 agendamentos nesse dia ficam fora do horário. Confira a agenda.';
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/expedientes': {fechado:true},
+    'GET /api/admin/dias-especiais': [{data:'2026-12-20', inicio:'09:00', fim:'14:00'}],
+    'DELETE /api/admin/dias-especiais/2026-12-20': {mensagem: aviso},
+  }, comoAdmin('master'));
+  await page.evaluate(() => renderExpediente());
+  await page.getByRole('button', {name:'Remover'}).click();
+  await esperar();
+  assert.equal(requisicoes.filter(r => r.method === 'DELETE').length, 0, 'primeiro toque só pede confirmação');
+  await page.locator('.dias-esp-item').getByRole('button', {name:'Confirmar'}).click();
+  await page.getByText(aviso).waitFor();
+  assert.equal(requisicoes.filter(r => r.method === 'DELETE').length, 1);
+});
+
+test('dias especiais: barbeiro não vê o cartão', async t => {
+  const {page} = await pagina(t, 'admin.html', {
+    'GET /api/admin/expedientes': {fechado:true},
+  }, comoAdmin('barbeiro'));
+  await page.evaluate(() => renderExpediente());
+  await esperar();
+  assert.equal(await page.getByText('Dias com horário especial', {exact:true}).count(), 0);
+});
+
 // ---------------------------------------------------------------- site: dia de fila
 
 test('site: dia de fila mostra o caminho da fila', async t => {
@@ -185,8 +289,11 @@ test('fila: escolher barbeiro e entrar', async t => {
   await page.locator('#fila-telefone').fill('11988887777');
   await page.getByRole('button', {name:'Entrar na fila'}).click();
   await page.getByText('3º').waitFor();
-  await page.getByText('Quando chegar sua vez, o barbeiro te chama no WhatsApp.', {exact:false}).waitFor();
-  await page.getByText('Depois de chamado, você tem 10 min pra chegar.', {exact:false}).waitFor();
+  await page.getByText('Pronto, seu lugar está guardado!').waitFor();
+  await page.getByText('ela se atualiza sozinha, não precisa recarregar', {exact:false}).waitFor();
+  await page.getByText('Depois disso você tem 10 min pra chegar.', {exact:false}).waitFor();
+  await page.getByText(/^Atualizado às \d\d:\d\d$/).waitFor();
+  assert.equal(await page.getByText('te chama no WhatsApp', {exact:false}).count(), 0);
   const post = requisicoes.find(r => r.method === 'POST' && r.url.pathname === '/api/fila');
   assert.deepEqual(post.body, {nome:'Ana', telefone:'11988887777', servico_id:1, barbeiro_id:2});
   assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('fila_token'))).token, 'tok');

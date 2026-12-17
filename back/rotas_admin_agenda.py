@@ -17,6 +17,7 @@ from config import (
     data_hoje, tolerancia_para, MARGEM_ULTIMA_ENTRADA_MIN,
 )
 from database import get_connection
+import dias_especiais
 from extensoes import app
 from horarios import hhmm_para_min, cabe_no_expediente, primeiro_conflito, mensagem_de_conflito
 from precos import em_centavos, duracao_valida
@@ -855,3 +856,71 @@ def remover_expediente():
     conn.commit()
     conn.close()
     return jsonify({"mensagem": "Expediente removido (voltou ao normal)."})
+
+
+# -------------------------------------------------------
+# DIAS ESPECIAIS (só o dono): data com horário próprio pra todos os barbeiros.
+# Abre até domingo e nunca é dia de fila. Ver dias_especiais.py.
+# -------------------------------------------------------
+
+def _aviso_agendamentos(conn, data, inicio=None, fim=None):
+    """Texto avisando dos agendamentos do dia que ficam fora do horário novo
+    (ou de todos, se o dia foi apagado). Nada é cancelado sozinho."""
+    linhas = conn.execute(
+        "SELECT hora FROM agendamentos WHERE data = %s AND status NOT IN ('cancelado', 'concluido')",
+        (data,)
+    ).fetchall()
+    fora = [l for l in linhas if inicio is None
+            or not (hhmm_para_min(inicio) <= hhmm_para_min(l["hora"]) < hhmm_para_min(fim))]
+    if not fora:
+        return ""
+    qtd = len(fora)
+    return (f" Atenção: {qtd} agendamento{'s' if qtd > 1 else ''} nesse dia "
+            f"fica{'m' if qtd > 1 else ''} fora do horário. Confira a agenda.")
+
+
+@app.route("/api/admin/dias-especiais", methods=["GET"])
+@token_requerido
+@somente_master
+def listar_dias_especiais():
+    """Dias especiais de hoje em diante, em ordem de data."""
+    hoje = data_hoje().isoformat()
+    dias = sorted((d, h) for d, h in dias_especiais.todos().items() if d >= hoje)
+    return jsonify([{"data": d, "inicio": ini, "fim": fim} for d, (ini, fim) in dias])
+
+
+@app.route("/api/admin/dias-especiais/<data>", methods=["PUT"])
+@token_requerido
+@somente_master
+def salvar_dia_especial(data):
+    """Cria ou altera o horário de uma data. Corpo: { inicio, fim }."""
+    dados = request.get_json(silent=True) or {}
+    inicio, fim = dados.get("inicio"), dados.get("fim")
+    valido, erro = validar_data(data)
+    if not valido:
+        return jsonify({"erro": erro}), 400
+    for h in (inicio, fim):
+        valido, erro = validar_hora(h)
+        if not valido:
+            return jsonify({"erro": erro}), 400
+    if hhmm_para_min(inicio) >= hhmm_para_min(fim):
+        return jsonify({"erro": "A hora de abrir tem que ser antes da de fechar."}), 400
+    conn = get_connection()
+    dias_especiais.salvar(conn, data, inicio, fim)
+    aviso = _aviso_agendamentos(conn, data, inicio, fim)
+    conn.close()
+    return jsonify({"mensagem": f"Dia {_data_br(data)} salvo: {inicio} às {fim}.{aviso}"})
+
+
+@app.route("/api/admin/dias-especiais/<data>", methods=["DELETE"])
+@token_requerido
+@somente_master
+def apagar_dia_especial(data):
+    """Tira a data da lista: o dia volta ao normal (domingo volta a fechar)."""
+    conn = get_connection()
+    apagou = dias_especiais.apagar(conn, data)
+    aviso = _aviso_agendamentos(conn, data) if apagou and dia_fechado(data)[0] else ""
+    conn.close()
+    if not apagou:
+        return jsonify({"erro": "Esse dia não está na lista."}), 404
+    return jsonify({"mensagem": f"Dia {_data_br(data)} voltou ao normal.{aviso}"})

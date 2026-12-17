@@ -971,6 +971,109 @@ table.tabela tfoot .linha-totais td {
   }
 }
 
+/* Campo de hora encolhe no celular (sem isso passa da borda do cartão) e a
+   linha de erro só ocupa espaço quando tem erro. */
+.exp-horas .campo-input { min-width: 0; }
+@media (max-width: 640px) {
+  .exp-item { grid-template-columns: minmax(0, 1fr); }
+  .exp-horas .campo-input { padding: 0 8px; }
+}
+.exp-item .exp-erro:empty { display: none; }
+
+/* ---------- Expediente: os três cartões da aba ----------
+   Título dourado em cada cartão; listas em linhas com um fio entre elas;
+   formulário numa linha só no computador, que quebra arrumado no celular. */
+.exp-cartao-titulo {
+  font-family: var(--fonte-titulo);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--acento);
+  margin: 0 0 4px;
+}
+.exp-cartao-sub {
+  color: var(--texto-suave);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0 0 16px;
+}
+.exp-padrao {
+  color: var(--texto-suave);
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+.exp-padrao strong { color: var(--texto); }
+
+.exp-dias-lista { border-top: 1px solid var(--borda); }
+.exp-dia {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--borda);
+}
+.exp-dia-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.exp-dia-data { font-weight: 700; color: var(--texto); }
+.exp-dia-horas { font-size: 13px; color: var(--texto-suave); }
+.exp-dia-acoes { display: flex; gap: 8px; flex-shrink: 0; }
+.exp-dia.editando .exp-dia-data { color: var(--acento); }
+.exp-vazio {
+  margin: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--borda);
+  color: var(--texto-suave);
+  font-size: 13px;
+}
+
+.exp-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+.exp-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 130px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-suave);
+}
+.exp-form .campo-input {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  margin: 0;
+}
+.exp-form .exp-campo-data { flex-basis: 160px; }
+.exp-form-botoes { display: flex; gap: 8px; }
+.exp-form-botoes .btn-mini { height: 42px; padding: 0 16px; }
+.btn-mini.exp-btn-principal {
+  background: var(--acento);
+  border-color: var(--acento);
+  color: var(--acento-texto);
+}
+.btn-mini.exp-btn-principal:hover { filter: brightness(1.08); }
+
+.exp-msg { margin: 10px 0 0; font-size: 13px; }
+.exp-msg:empty { display: none; }
+.exp-msg.erro { color: var(--erro); }
+.exp-msg.ok { color: var(--sucesso); }
+
+@media (max-width: 560px) {
+  .exp-form .exp-campo-data { flex-basis: 100%; }
+  .exp-form-botoes { flex: 1 1 100%; }
+  .exp-form-botoes .btn-mini { flex: 1; }
+}
+
 /* Contagem: colunas se ajustam ao conteúdo (barbeiro fica mais largo pro
    breakdown) e o conteúdo alinha no topo (números não boiam no meio). */
 #contagem-corpo table.tabela {

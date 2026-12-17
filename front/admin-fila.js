@@ -14,19 +14,21 @@ function dataCurtaBR(iso) {
 async function renderDiasDeFila(container) {
   container.innerHTML = `
     <div class="bloco dias-fila">
-      <h3 class="secao-titulo" style="font-size:1.05rem;margin:0 0 4px;">Dias de fila</h3>
-      <p class="secao-subtitulo" style="margin:0 0 12px;">Nesses dias o site não marca horário: o cliente entra na fila por ordem de chegada.</p>
-      <div class="dias-fila-lista"></div>
-      <div class="dias-fila-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:12px;">
-        <label style="display:flex;flex-direction:column;gap:4px;">De
+      <h3 class="exp-cartao-titulo">Dias de fila</h3>
+      <p class="exp-cartao-sub">Nesses dias o site não marca horário: o cliente entra na fila por ordem de chegada.</p>
+      <div class="exp-dias-lista dias-fila-lista"></div>
+      <div class="exp-form dias-fila-form">
+        <label>De
           <input type="date" id="fila-inicio" class="campo-input" />
         </label>
-        <label style="display:flex;flex-direction:column;gap:4px;">Até
+        <label>Até
           <input type="date" id="fila-fim" class="campo-input" />
         </label>
-        <button class="btn-mini nav-btn" id="fila-salvar">Salvar dias de fila</button>
+        <div class="exp-form-botoes">
+          <button class="btn-mini exp-btn-principal" id="fila-salvar">Salvar dias de fila</button>
+        </div>
       </div>
-      <p class="dias-fila-erro" role="alert" style="margin:8px 0 0;color:var(--erro,#ef5350);"></p>
+      <p class="exp-msg erro dias-fila-erro" role="alert"></p>
     </div>`;
 
   const lista = container.querySelector(".dias-fila-lista");
@@ -36,13 +38,13 @@ async function renderDiasDeFila(container) {
     try {
       const periodos = await API.admin.periodosFila.listar();
       if (!periodos.length) {
-        lista.innerHTML = `<p class="secao-subtitulo" style="margin:0;">Nenhum dia de fila cadastrado.</p>`;
+        lista.innerHTML = `<p class="exp-vazio">Nenhum dia de fila cadastrado.</p>`;
         return;
       }
       lista.innerHTML = periodos.map((p) => `
-        <div class="dias-fila-item" data-id="${p.id}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;">
-          <span>${dataCurtaBR(p.inicio)} a ${dataCurtaBR(p.fim)}</span>
-          <button class="btn-mini nav-btn dias-fila-apagar">Apagar</button>
+        <div class="exp-dia dias-fila-item" data-id="${p.id}">
+          <span class="exp-dia-data">${dataCurtaBR(p.inicio)} a ${dataCurtaBR(p.fim)}</span>
+          <button class="btn-mini dias-fila-apagar">Apagar</button>
         </div>`).join("");
     } catch (e) {
       lista.innerHTML = "";

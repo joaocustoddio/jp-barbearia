@@ -165,3 +165,33 @@ def test_periodo_lista_e_apaga(cliente, monkeypatch):
     assert json.loads(r.data) == [{"id": 7, "inicio": "2099-12-21", "fim": "2099-12-31"}]
     assert cliente.delete("/api/admin/periodos-fila/7", headers=cabecalho()).status_code == 200
     assert cliente.delete("/api/admin/periodos-fila/8", headers=cabecalho()).status_code == 404
+
+
+# ------------------------------------------- datas com horário próprio
+
+# As funções de verdade: o conftest troca as duas por "nenhum dia é de fila".
+DIA_DE_FILA, DIAS_DE_FILA = fila_dados.dia_de_fila, fila_dados.dias_de_fila
+
+class ConexaoComPeriodo(ConexaoMuda):
+    """Um período de fila de 20 a 31/12/2026 cobrindo tudo."""
+
+    def execute(self, sql, params=None):
+        self.executados.append(" ".join(sql.split()).lower())
+
+        class _C:
+            def fetchall(self_inner):
+                return [{"inicio": "2026-12-20", "fim": "2026-12-31"}]
+
+            def fetchone(self_inner):
+                return {"?column?": 1}
+        return _C()
+
+
+def test_dia_especial_nunca_e_dia_de_fila(dias_do_jp):
+    conn = ConexaoComPeriodo()
+    assert DIA_DE_FILA(conn, "2026-12-22") is True
+    for data in ("2026-12-20", "2026-12-26", "2026-12-27"):
+        assert DIA_DE_FILA(conn, data) is False, data
+    dias = DIAS_DE_FILA(conn, "2026-12-20", "2026-12-28")
+    assert "2026-12-22" in dias
+    assert not {"2026-12-20", "2026-12-26", "2026-12-27"} & dias

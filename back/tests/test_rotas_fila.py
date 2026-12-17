@@ -150,7 +150,7 @@ def test_hoje_fora_do_periodo_mostra_o_proximo_dia(cliente, ambiente, monkeypatc
 
 
 def test_hoje_domingo_dentro_do_periodo(cliente, ambiente, monkeypatch):
-    monkeypatch.setattr(rotas_fila, "data_hoje", lambda: date(2026, 12, 27))   # domingo
+    monkeypatch.setattr(rotas_fila, "data_hoje", lambda: date(2027, 1, 3))   # domingo
     monkeypatch.setattr(fila_dados, "proximo_dia_de_fila", lambda c, desde: "2026-12-28")
     corpo = json.loads(cliente.get("/api/fila/hoje").data)
     assert corpo["dia_de_fila"] is False
@@ -471,9 +471,9 @@ def test_hoje_traz_os_proximos_dias_de_fila(cliente, ambiente, monkeypatch):
 
 
 def test_proximos_dias_de_fila_pula_dia_fechado(monkeypatch):
-    # 27/12/2026 é domingo: mesmo dentro de um período, não é dia de fila.
+    # 03/01/2027 é domingo: mesmo dentro de um período, não é dia de fila.
     monkeypatch.setattr(fila_dados, "dias_de_fila",
-                        lambda c, i, f: {"2026-12-22", "2026-12-27", "2026-12-29"})
+                        lambda c, i, f: {"2026-12-22", "2027-01-03", "2026-12-29"})
     assert fila_dados.proximos_dias_de_fila(None, "2026-12-01") == ["2026-12-22", "2026-12-29"]
 
 

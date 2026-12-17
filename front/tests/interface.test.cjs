@@ -344,6 +344,26 @@ test('agendar: ?servico= já vem escolhido', async t => {
   assert.equal(await page.evaluate(() => state.servico && state.servico.nome), 'Barba');
 });
 
+test('agendar: domingo cadastrado no painel abre, os outros domingos não', async t => {
+  const especiais = [{data: '2026-12-20', inicio: '09:00', fim: '14:00'},
+                     {data: '2026-12-26', inicio: '08:00', fim: '15:00'},
+                     {data: '2026-12-27', inicio: '09:00', fim: '14:00'}];
+  const {page} = await pagina(t, 'agendar.html?servico=4',
+    apiAgendar({'GET /api/funcionamento': {...FUNCIONAMENTO, dias_especiais: especiais}}));
+  await page.locator('.card-opcao', {hasText: 'Rian'}).first().waitFor();
+  await page.waitForFunction(() => datasAbertasFront.length === 3);
+  const fechado = await page.evaluate(() => [[2026, 11, 20], [2026, 11, 27], [2026, 11, 13], [2027, 0, 3], [2026, 11, 26]]
+    .map(([a, m, d]) => diaEstaFechado(new Date(a, m, d))));
+  assert.deepEqual(fechado, [false, false, true, true, false]);
+});
+
+test('agendar: sem resposta do funcionamento, domingo continua fechado', async t => {
+  const {page} = await pagina(t, 'agendar.html?servico=4',
+    apiAgendar({'GET /api/funcionamento': {__status: 500}}));
+  await page.locator('.card-opcao', {hasText: 'Rian'}).first().waitFor();
+  assert.equal(await page.evaluate(() => diaEstaFechado(new Date(2026, 11, 20))), true);
+});
+
 // O passo 1 mostra o preço de hoje; o dia escolhido pode ter outra tabela.
 const degradeNaData = (preco) => (req, u) => u.searchParams.get('data')
   ? SERVICOS.map(s => s.id === 1 ? {...s, preco} : s) : SERVICOS;

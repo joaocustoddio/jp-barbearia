@@ -73,6 +73,11 @@ function textoEspera(min) {
   return min === 0 ? "é agora" : `uns ${min} min`;
 }
 
+function horaAgora() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 function vibrar(padrao) {
   if (navigator.vibrate) navigator.vibrate(padrao);
 }
@@ -387,8 +392,15 @@ function mostrarSituacao(token, s) {
         : `${frente} · ${textoEspera(s.espera_min)}`}</p>
       <p class="fila-detalhe"><b>${esc(s.barbeiro)}</b> · ${esc(s.servico)}</p>
     </div>
-    <p class="fila-aviso">Quando chegar sua vez, o barbeiro te chama no WhatsApp.
-      Depois de chamado, você tem ${s.tolerancia_min || 10} min pra chegar.</p>
+    <div class="fila-aviso">
+      <b>Pronto, seu lugar está guardado!</b>
+      <ul>
+        <li>Fique de olho nesta página: ela se atualiza sozinha, não precisa recarregar.</li>
+        <li>Quando for sua vez, aparece aqui <b>"É sua vez!"</b>. Depois disso você tem ${s.tolerancia_min || 10} min pra chegar.</li>
+        <li>Saiu do site? É só abrir de novo: seu lugar continua aqui.</li>
+      </ul>
+    </div>
+    <p class="fila-atualizado">Atualizado às ${horaAgora()}</p>
     <div class="fila-acoes">
       ${""/* Botão "Ativar aviso sonoro" tirado em 12/2026 a pedido do João: o som só
              toca com a página aberta, e quem troca de app não ouve. Pra voltar:

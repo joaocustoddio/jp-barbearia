@@ -2023,9 +2023,11 @@ async function renderExpediente() {
   const data = dataExpediente || hojeISO();
   elConteudo.innerHTML = `
     <h2 class="secao-titulo">Expediente</h2>
-    <p class="secao-subtitulo">Ajuste o horário de cada barbeiro no dia (quem chega mais tarde ou sai mais cedo)</p>
+    <p class="secao-subtitulo">Horário dos barbeiros, dias de fila e dias com horário especial</p>
 
     <div class="bloco">
+      <h3 class="exp-cartao-titulo">Horário dos barbeiros</h3>
+      <p class="exp-cartao-sub">Escolha o dia e ajuste quem chega mais tarde, sai mais cedo ou folga.</p>
       <div class="agenda-nav">
         <button class="btn-mini nav-seta" id="exp-ant" aria-label="Dia anterior">‹</button>
         <input type="date" id="exp-data" class="campo-input" value="${data}" />
@@ -2036,8 +2038,12 @@ async function renderExpediente() {
       <div id="exp-corpo">${carregando()}</div>
     </div>
     <div id="exp-dias-fila"></div>
+    <div id="exp-dias-especiais"></div>
   `;
-  if (API.admin.ehMaster()) renderDiasDeFila(document.getElementById("exp-dias-fila"));
+  if (API.admin.ehMaster()) {
+    renderDiasDeFila(document.getElementById("exp-dias-fila"));
+    renderDiasEspeciais(document.getElementById("exp-dias-especiais"));
+  }
   const input = document.getElementById("exp-data");
   input.addEventListener("change", () => { dataExpediente = input.value; renderExpediente(); });
   document.getElementById("exp-ant").addEventListener("click", () => { dataExpediente = addDiasISO(input.value, -1); renderExpediente(); });
@@ -2046,6 +2052,147 @@ async function renderExpediente() {
   document.getElementById("exp-amanha").addEventListener("click", () => { dataExpediente = addDiasISO(hojeISO(), 1); renderExpediente(); });
 
   carregarExpedientes(data);
+}
+
+/* Dias com horário especial (só o dono): abre um domingo ou muda o horário de
+   um dia, pra todos os barbeiros. Nesses dias não tem fila. "Editar" joga o dia
+   no formulário; se a data mudar, salva a nova e tira a antiga. */
+function renderDiasEspeciais(container) {
+  container.innerHTML = `
+    <div class="bloco dias-especiais">
+      <h3 class="exp-cartao-titulo">Dias com horário especial</h3>
+      <p class="exp-cartao-sub">Abra um domingo ou mude o horário de um dia. Vale para todos os barbeiros (quem não for, marque folga no dia). Nesses dias não tem fila.</p>
+      <div class="exp-dias-lista dias-esp-lista"></div>
+      <div class="exp-form">
+        <label class="exp-campo-data">Dia
+          <input type="date" id="esp-data" class="campo-input" min="${hojeISO()}" />
+        </label>
+        <label>Abre
+          <input type="time" id="esp-inicio" class="campo-input" value="09:00" />
+        </label>
+        <label>Fecha
+          <input type="time" id="esp-fim" class="campo-input" value="14:00" />
+        </label>
+        <div class="exp-form-botoes">
+          <button class="btn-mini exp-btn-principal" id="esp-salvar">Adicionar dia</button>
+          <button class="btn-mini" id="esp-cancelar" hidden>Cancelar</button>
+        </div>
+      </div>
+      <p class="exp-msg erro dias-esp-erro" role="alert"></p>
+      <p class="exp-msg ok dias-esp-ok" role="status"></p>
+    </div>`;
+
+  const lista = container.querySelector(".dias-esp-lista");
+  const erro = container.querySelector(".dias-esp-erro");
+  const ok = container.querySelector(".dias-esp-ok");
+  const campoData = container.querySelector("#esp-data");
+  const campoInicio = container.querySelector("#esp-inicio");
+  const campoFim = container.querySelector("#esp-fim");
+  const salvar = container.querySelector("#esp-salvar");
+  const cancelar = container.querySelector("#esp-cancelar");
+  let editando = null;   // data do dia que está no formulário pra editar
+
+  function limparForm() {
+    editando = null;
+    lista.querySelectorAll(".editando").forEach((i) => i.classList.remove("editando"));
+    campoData.value = "";
+    campoInicio.value = "09:00";
+    campoFim.value = "14:00";
+    salvar.textContent = "Adicionar dia";
+    cancelar.hidden = true;
+  }
+
+  // O dia aberto (ou fechado) muda o quadro de barbeiros lá em cima.
+  function atualizarExpediente() {
+    const dia = document.getElementById("exp-data");
+    if (dia) carregarExpedientes(dia.value);
+  }
+
+  async function carregar() {
+    try {
+      const dias = await API.admin.diasEspeciais.listar();
+      lista.innerHTML = dias.length ? dias.map((d) => `
+        <div class="exp-dia dias-esp-item${d.data === editando ? " editando" : ""}"
+             data-data="${d.data}" data-inicio="${d.inicio}" data-fim="${d.fim}">
+          <div class="exp-dia-info">
+            <span class="exp-dia-data">${NOMES_DIA[diaDaSemana(d.data)].slice(0, 3)} ${ddmmDe(d.data)}</span>
+            <span class="exp-dia-horas">${d.inicio} às ${d.fim}</span>
+          </div>
+          <div class="exp-dia-acoes">
+            <button class="btn-mini dias-esp-editar">Editar</button>
+            <button class="btn-mini dias-esp-remover">Remover</button>
+          </div>
+        </div>`).join("")
+        : `<p class="exp-vazio">Nenhum dia especial cadastrado.</p>`;
+    } catch (e) {
+      lista.innerHTML = "";
+      erro.textContent = e.message || "Não foi possível carregar os dias especiais.";
+    }
+  }
+
+  lista.addEventListener("click", async (ev) => {
+    const item = ev.target.closest(".dias-esp-item");
+    if (!item) return;
+    erro.textContent = "";
+    ok.textContent = "";
+    if (ev.target.closest(".dias-esp-editar")) {
+      editando = item.dataset.data;
+      lista.querySelectorAll(".dias-esp-item").forEach((i) => i.classList.toggle("editando", i === item));
+      campoData.value = item.dataset.data;
+      campoInicio.value = item.dataset.inicio;
+      campoFim.value = item.dataset.fim;
+      salvar.textContent = "Salvar alteração";
+      cancelar.hidden = false;
+      campoInicio.focus();
+      return;
+    }
+    const botao = ev.target.closest(".dias-esp-remover");
+    if (!botao) return;
+    // Remover pede confirmação na própria página: o painel não usa confirm().
+    if (botao.dataset.confirmar !== "1") {
+      botao.dataset.confirmar = "1";
+      botao.textContent = "Confirmar";
+      return;
+    }
+    botao.disabled = true;
+    try {
+      const r = await API.admin.diasEspeciais.apagar(item.dataset.data);
+      ok.textContent = r.mensagem;
+      if (editando === item.dataset.data) limparForm();
+      carregar();
+      atualizarExpediente();
+    } catch (e) {
+      botao.disabled = false;
+      erro.textContent = e.message || "Não foi possível remover.";
+    }
+  });
+
+  cancelar.addEventListener("click", () => { limparForm(); erro.textContent = ""; });
+
+  salvar.addEventListener("click", async () => {
+    const data = campoData.value, inicio = campoInicio.value, fim = campoFim.value;
+    erro.textContent = "";
+    ok.textContent = "";
+    if (!data) { erro.textContent = "Escolha o dia."; return; }
+    if (!inicio || !fim) { erro.textContent = "Preencha a hora de abrir e de fechar."; return; }
+    if (fim <= inicio) { erro.textContent = "A hora de abrir tem que ser antes da de fechar."; return; }
+    salvar.disabled = true;
+    try {
+      const r = await API.admin.diasEspeciais.salvar(data, inicio, fim);
+      // Mudou a data na edição: o dia antigo sai da lista.
+      if (editando && editando !== data) await API.admin.diasEspeciais.apagar(editando);
+      ok.textContent = r.mensagem;
+      limparForm();
+      carregar();
+      atualizarExpediente();
+    } catch (e) {
+      erro.textContent = e.message || "Não foi possível salvar.";
+    } finally {
+      salvar.disabled = false;
+    }
+  });
+
+  carregar();
 }
 
 async function carregarExpedientes(data) {
@@ -2057,7 +2204,7 @@ async function carregarExpedientes(data) {
     if (r.fechado) { corpo.innerHTML = vazio("A barbearia não abre nesse dia."); return; }
     if (!r.barbeiros || !r.barbeiros.length) { corpo.innerHTML = vazio("Nenhum barbeiro ativo."); return; }
     corpo.innerHTML = `
-      <p class="secao-subtitulo" style="margin:0 0 14px;">Horário padrão do dia: <strong>${r.padrao.inicio}–${r.padrao.fim}</strong></p>
+      <p class="exp-padrao">Horário padrão do dia: <strong>${r.padrao.inicio} às ${r.padrao.fim}</strong></p>
       <div class="exp-lista">
         ${r.barbeiros.map((b) => `
           <div class="exp-item${b.folga ? " folga" : ""}" data-barb="${b.barbeiro_id}">

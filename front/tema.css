@@ -280,6 +280,10 @@
 .fila-detalhe b { color: var(--texto); }
 .fila-faixa { margin: 0 0 14px; padding: 12px 14px; border-radius: var(--raio-md); background: var(--acento); color: var(--acento-texto); font-weight: 700; }
 .fila-aviso { margin: 0 0 14px; padding: 12px 14px; border-radius: var(--raio-md); background: var(--card); color: var(--texto-suave); }
+.fila-aviso > b { color: var(--texto); }
+.fila-aviso ul { margin: 8px 0 0; padding-left: 18px; }
+.fila-aviso li + li { margin-top: 6px; }
+.fila-atualizado { margin: -6px 0 14px; font-size: 12px; text-align: center; color: var(--texto-suave); }
 .fila-acoes { display: grid; gap: 10px; }
 .fila-reconectando {
   position: fixed; left: 50%; transform: translateX(-50%); z-index: 40;

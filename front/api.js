@@ -487,6 +487,19 @@ const API = (() => {
         }
       },
 
+      /** Dias com horário especial (só o dono): abre domingo, muda o horário do dia. */
+      diasEspeciais: {
+        listar() { return requestAuth("/api/admin/dias-especiais"); },
+        salvar(data, inicio, fim) {
+          return requestAuth(`/api/admin/dias-especiais/${encodeURIComponent(data)}`, {
+            method: "PUT", body: JSON.stringify({ inicio, fim })
+          });
+        },
+        apagar(data) {
+          return requestAuth(`/api/admin/dias-especiais/${encodeURIComponent(data)}`, { method: "DELETE" });
+        }
+      },
+
       /** Dias de fila (só o dono): nesses dias o site não marca horário. */
       periodosFila: {
         listar() { return requestAuth("/api/admin/periodos-fila"); },

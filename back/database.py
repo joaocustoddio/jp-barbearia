@@ -434,6 +434,28 @@ def init_db():
     """)
 
     # ---------------------------------------------------------
+    # DIAS ESPECIAIS — data com horário próprio, cadastrada pelo dono no painel
+    # (Expediente). Abre até domingo, vale pra todos e nunca é dia de fila. Ver
+    # dias_especiais.py. Na criação já entram os dias que o JP pediu pra dez/2026.
+    # ---------------------------------------------------------
+    cur.execute("SELECT to_regclass('public.dias_especiais') IS NULL AS nova")
+    tabela_nova = cur.fetchone()["nova"]
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS dias_especiais (
+            data   TEXT PRIMARY KEY,   -- 'YYYY-MM-DD'
+            inicio TEXT NOT NULL,      -- 'HH:MM'
+            fim    TEXT NOT NULL,      -- 'HH:MM'
+            CHECK (fim > inicio)
+        )
+    """)
+    if tabela_nova:
+        cur.executemany(
+            "INSERT INTO dias_especiais (data, inicio, fim) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+            [("2026-12-20", "09:00", "14:00"),    # domingo
+             ("2026-12-26", "08:00", "15:00"),    # sábado depois do Natal, fecha mais cedo
+             ("2026-12-27", "09:00", "14:00")])   # domingo
+
+    # ---------------------------------------------------------
     # FILA — um lugar por cliente por dia de fila. barbeiro_id NULO = "qualquer
     # um"; atendido_por = quem chamou/atendeu. Ao começar, vira um agendamento
     # normal (agendamento_id), pra caixa, comissão e relatórios seguirem iguais.

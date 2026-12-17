@@ -15,6 +15,7 @@ from config import (
     PISO_ABERTURA_OUTROS, agora_br, data_hoje,
 )
 from horarios import hhmm_para_min
+import dias_especiais
 
 
 # -------------------------------------------------------
@@ -76,12 +77,17 @@ def dia_fechado(data_str):
         data = datetime.strptime(data_str, "%Y-%m-%d").date()
     except (ValueError, TypeError):
         return False, None
+    if data.isoformat() in dias_especiais.todos():   # aberto de propósito no painel
+        return False, None
     if data.weekday() in DIAS_FECHADOS:
         return True, NOMES_DIAS[data.weekday()]
     return False, None
 
 def horario_do_dia(data_str):
-    """(abertura, fechamento) da data conforme o dia da semana (ver HORARIOS_ESPECIAIS)."""
+    """(abertura, fechamento) da data: o dia especial do painel, senão o do dia da semana."""
+    especial = dias_especiais.todos().get(data_str)
+    if especial:
+        return especial
     try:
         wd = datetime.strptime(data_str, "%Y-%m-%d").date().weekday()
     except (ValueError, TypeError):

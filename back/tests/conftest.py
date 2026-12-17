@@ -25,3 +25,22 @@ def sem_dias_de_fila(monkeypatch):
     import fila_dados
     monkeypatch.setattr(fila_dados, "dia_de_fila", lambda conn, data: False)
     monkeypatch.setattr(fila_dados, "dias_de_fila", lambda conn, inicio, fim: set())
+
+
+@pytest.fixture(autouse=True)
+def sem_dias_especiais(monkeypatch):
+    """Sem banco nos testes: nenhum dia especial, a não ser que o teste ponha."""
+    import dias_especiais
+    monkeypatch.setattr(dias_especiais, "todos", lambda: {})
+
+
+# Os dias que o JP pediu pra dez/2026 (os mesmos que o init_db cadastra).
+DIAS_DO_JP = {"2026-12-20": ("09:00", "14:00"), "2026-12-26": ("08:00", "15:00"),
+              "2026-12-27": ("09:00", "14:00")}
+
+
+@pytest.fixture
+def dias_do_jp(monkeypatch):
+    import dias_especiais
+    monkeypatch.setattr(dias_especiais, "todos", lambda: DIAS_DO_JP)
+    return DIAS_DO_JP

@@ -9,6 +9,7 @@ import secrets
 from dataclasses import dataclass, field
 
 import agendamentos  # módulo (não o nome): agendamentos também importa este arquivo
+import dias_especiais
 from config import INTERVALO_MINUTOS
 from fila import BarbeiroDia, Lugar, proximo_status
 from horarios import hhmm_para_min
@@ -35,7 +36,9 @@ class DiaFila:
 # -------------------------------------------------------
 
 def dia_de_fila(conn, data):
-    """True se a data cai dentro de algum período de fila."""
+    """True se a data cai dentro de algum período de fila (dia especial nunca é)."""
+    if data in dias_especiais.todos():
+        return False
     linha = conn.execute(
         "SELECT 1 FROM periodos_fila WHERE %s BETWEEN inicio AND fim LIMIT 1", (data,)
     ).fetchone()
@@ -56,7 +59,7 @@ def dias_de_fila(conn, inicio, fim):
         while dia <= ultimo:
             dias.add(dia.isoformat())
             dia += timedelta(days=1)
-    return dias
+    return dias - set(dias_especiais.todos())
 
 
 def proximo_dia_de_fila(conn, desde):
