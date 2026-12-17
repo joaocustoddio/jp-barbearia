@@ -60,3 +60,9 @@ def apagar(conn, data):
     conn.commit()
     esquecer()
     return apagou
+
+
+def almoco_fixo_no_dia(almoco_fixo, data):
+    """O almoço fixo não vale em dia especial: são dias curtos e o pessoal
+    almoça depois de fechar. Almoço marcado só pro dia continua valendo."""
+    return None if data in todos() else almoco_fixo

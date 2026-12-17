@@ -14,6 +14,7 @@ from config import (
     LIMITE_DIAS_AGENDAMENTO, MARGEM_ULTIMA_ENTRADA_MIN, data_hoje, tolerancia_para,
 )
 from database import get_connection
+import dias_especiais
 from precos import servico_na_data
 from horarios import (
     Janela, hhmm_para_min, cabe_no_expediente, primeiro_conflito,
@@ -62,6 +63,7 @@ def janelas_ocupadas(conn, data_str, barbeiro_id, duracao_padrao, excluir_id=Non
         "SELECT almoco_fixo FROM barbeiros WHERE id = %s", (barbeiro_id,)
     ).fetchone()
     almoco_fixo = linha_barbeiro["almoco_fixo"] if linha_barbeiro else None
+    almoco_fixo = dias_especiais.almoco_fixo_no_dia(almoco_fixo, data_str)
 
     return montar_janelas(agendados, bloqueios, almoco_fixo, duracao_padrao)
 

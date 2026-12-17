@@ -48,6 +48,7 @@ from precos import servico_na_data, duracoes_no_periodo
 import notificacoes
 import emails
 import fila_dados
+import dias_especiais
 
 # Importa os módulos de rota pelo efeito colateral: cada um registra as próprias
 # rotas no mesmo objeto `app` (mesmos caminhos e mesmos nomes de endpoint).
@@ -250,7 +251,7 @@ def horarios_disponiveis_periodo():
         ocupadas, dia_bloqueado = montar_janelas(
             agendados_por_dia.get(data_str, []),
             bloqueios_por_dia.get(data_str, []),
-            almoco_fixo, dur_serv
+            dias_especiais.almoco_fixo_no_dia(almoco_fixo, data_str), dur_serv
         )
         if dia_bloqueado:
             resposta[data_str] = {"horarios_disponiveis": [], "bloqueio_dia": True}

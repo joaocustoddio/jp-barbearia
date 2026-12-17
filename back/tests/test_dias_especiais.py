@@ -161,3 +161,40 @@ def test_lista_em_memoria_vai_ao_banco_uma_vez_e_de_novo_depois_de_mudar(monkeyp
     assert "2026-12-27" in TODOS()
     assert len(idas) == 2
     dias_especiais.esquecer()
+
+
+# ------------------------------------------- almoço fixo fora nos dias especiais
+
+def test_almoco_fixo_nao_vale_em_dia_especial(dias_do_jp):
+    assert dias_especiais.almoco_fixo_no_dia("12:00", "2026-12-20") is None
+    assert dias_especiais.almoco_fixo_no_dia("12:00", "2026-12-21") == "12:00"
+    assert dias_especiais.almoco_fixo_no_dia(None, "2026-12-21") is None
+
+
+class ConexaoAgenda:
+    """Barbeiro com almoço fixo às 12:00 e um almoço marcado só pro dia 27 às 10:00."""
+
+    def execute(self, sql, params=None):
+        texto = " ".join(sql.split()).lower()
+        if "almoco_fixo from barbeiros where id" in texto:
+            linhas = [{"almoco_fixo": "12:00"}]
+        elif texto.startswith("select hora, duracao_min, motivo from bloqueios"):
+            linhas = [{"hora": "10:00", "duracao_min": 60, "motivo": "Almoço"}] if params[0] == "2026-12-27" else []
+        else:
+            linhas = []
+
+        class _C:
+            def fetchall(self_inner):
+                return linhas
+
+            def fetchone(self_inner):
+                return linhas[0] if linhas else None
+        return _C()
+
+
+def test_janelas_sem_almoco_fixo_no_domingo_aberto(dias_do_jp):
+    import agendamentos
+    motivos = lambda data: [(j.inicio, j.motivo) for j in agendamentos.janelas_ocupadas(ConexaoAgenda(), data, 2, 30)[0]]
+    assert motivos("2026-12-20") == []                       # dia especial: livre de 9h às 14h
+    assert motivos("2026-12-21") == [(12 * 60, "almoco")]     # dia normal: almoço fixo
+    assert motivos("2026-12-27") == [(10 * 60, "almoco")]     # almoço marcado no dia continua

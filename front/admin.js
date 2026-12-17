@@ -984,33 +984,33 @@ async function renderAlmoco() {
   const ehGestor = API.admin.ehMaster() || API.admin.papel() === "salao";
   elConteudo.innerHTML = `
     <h2 class="secao-titulo">Almoço</h2>
-    <p class="secao-subtitulo">Bloqueie seu horário de almoço (60 minutos)</p>
+    <p class="secao-subtitulo">O almoço bloqueia 60 minutos da agenda</p>
 
     <div class="bloco">
-      <h3 class="bloco-titulo">Almoço fixo (todo dia)</h3>
-      <p class="secao-subtitulo" style="margin-top:0;">Vale automaticamente pra todos os dias. Remova pra marcar manual.</p>
-      ${ehGestor ? `
-      <div class="form-grupo" style="margin-bottom:12px;">
-        <label class="campo-label" for="alm-fixo-barbeiro">Barbeiro</label>
-        <select id="alm-fixo-barbeiro" class="campo-input"></select>
-      </div>` : ""}
-      <div class="form-linha" style="align-items:flex-end;">
-        <div class="form-grupo">
-          <label class="campo-label" for="alm-fixo-hora">Começa às</label>
+      <h3 class="exp-cartao-titulo">Almoço fixo (todo dia)</h3>
+      <p class="exp-cartao-sub">Repete sozinho em todos os dias. Não vale nos dias com horário especial (como domingo aberto): neles a agenda fica livre.</p>
+      <div class="exp-form" style="margin-top:0;">
+        ${ehGestor ? `
+        <label class="alm-campo-barbeiro">Barbeiro
+          <select id="alm-fixo-barbeiro" class="campo-input"></select>
+        </label>` : ""}
+        <label class="alm-campo-hora">Começa às
           <input type="time" id="alm-fixo-hora" class="campo-input" />
+        </label>
+        <div class="exp-form-botoes">
+          <button class="btn-mini exp-btn-principal" id="alm-fixo-salvar">Salvar fixo</button>
+          <button class="btn-mini perigo" id="alm-fixo-remover" hidden>Remover fixo</button>
         </div>
-        <button class="btn-mini" id="alm-fixo-salvar">Salvar fixo</button>
-        <button class="btn-mini perigo" id="alm-fixo-remover" hidden>Remover fixo</button>
       </div>
-      <p class="secao-subtitulo" id="alm-fixo-status" style="margin:8px 0 0;"></p>
-      <p class="login-erro" id="alm-fixo-erro" style="margin-top:4px;"></p>
+      <p class="alm-status" id="alm-fixo-status"></p>
+      <p class="exp-msg erro" id="alm-fixo-erro"></p>
     </div>
 
     <div class="bloco">
-      <h3 class="bloco-titulo">Almoço só hoje (${formatarDataBR(hojeISO())})</h3>
-      <p class="secao-subtitulo" style="margin-top:0;">Bloqueio pontual, só pro dia de hoje.</p>
+      <h3 class="exp-cartao-titulo">Almoço só hoje</h3>
+      <p class="exp-cartao-sub">Marca o almoço só no dia de hoje, ${formatarDataBR(hojeISO())}.</p>
       <div class="acao-almoco" id="acao-almoco">
-        <span class="secao-subtitulo" id="acao-almoco-label" style="margin:0;"></span>
+        <span id="acao-almoco-label"></span>
         <button class="btn-mini btn-almoco" id="ag-almoco" hidden></button>
       </div>
     </div>
@@ -1220,10 +1220,12 @@ async function carregarAlmocoFixo() {
     const r = await API.admin.obterAlmocoFixo(almocoFixoBarbeiro());
     if (r && r.almoco_fixo) {
       input.value = r.almoco_fixo.slice(0, 5);
-      status.textContent = `Almoço fixo ativo às ${r.almoco_fixo.slice(0, 5)} (todo dia).`;
+      status.textContent = `Almoço fixo ativo às ${r.almoco_fixo.slice(0, 5)}, todo dia.`;
+      status.classList.add("ativo");
       btnRem.hidden = false;
     } else {
-      status.textContent = "Nenhum almoço fixo — você marca manual quando quiser.";
+      status.textContent = "Sem almoço fixo. Marque o almoço do dia quando quiser.";
+      status.classList.remove("ativo");
       btnRem.hidden = true;
     }
   } catch (e) { const m = tratarErro(e); if (m !== null) status.textContent = m; }

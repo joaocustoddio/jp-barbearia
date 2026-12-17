@@ -673,13 +673,14 @@ def listar_almocos():
         pm.append(escopo)
     manuais = conn.execute(q_manual, pm).fetchall()
 
+    # Dia especial: o almoço fixo não vale (ver dias_especiais.almoco_fixo_no_dia).
     q_fixo = ("SELECT id AS barbeiro_id, nome AS barbeiro_nome, almoco_fixo "
               "FROM barbeiros WHERE ativo = 1 AND almoco_fixo IS NOT NULL")
     pf = []
     if escopo is not None:
         q_fixo += " AND id = %s"
         pf.append(escopo)
-    fixos = conn.execute(q_fixo, pf).fetchall()
+    fixos = conn.execute(q_fixo, pf).fetchall() if data not in dias_especiais.todos() else []
     conn.close()
 
     saida, vistos = [], set()

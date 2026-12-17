@@ -1113,6 +1113,24 @@ table.tabela tfoot .linha-totais td {
   border-top: 1px solid var(--borda);
 }
 
+#acao-almoco-label { color: var(--texto-suave); font-size: 13px; }
+
+/* Aba Almoço: situação do almoço fixo em destaque (dourado quando ativo). */
+.alm-status {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--raio-sm);
+  border: 1px solid var(--borda);
+  background: var(--bg-elevada);
+  color: var(--texto-suave);
+  font-size: 13px;
+}
+.alm-status:empty { display: none; }
+.alm-status.ativo { border-color: var(--acento); color: var(--texto); }
+.exp-form .alm-campo-barbeiro { flex-basis: 100%; }
+.exp-form .alm-campo-hora { flex: 0 1 220px; }
+@media (max-width: 560px) { .exp-form .alm-campo-hora { flex: 1 1 100%; } }
+
 .btn-almoco.marcado {
   color: var(--acento);
   border-color: var(--acento);
