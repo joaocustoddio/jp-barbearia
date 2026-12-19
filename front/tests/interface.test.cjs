@@ -600,7 +600,10 @@ test('início: título da lista, ícone nos serviços sem foto e dúvida da fila
   await page.locator('.servico-item', {hasText: 'Sobrancelha'}).locator('.servico-icone').waitFor();
   assert.equal(await page.locator('.servico-item', {hasText: 'Degradê'}).locator('.servico-icone').count(), 0);
   assert.equal(await page.locator('details', {hasText: 'Como funciona a fila?'})
-    .getByText('o barbeiro te chama no WhatsApp', {exact: false}).count(), 1);
+    .getByText('aparece "É sua vez!" na tela', {exact: false}).count(), 1);
+  assert.equal(await page.getByText('te chama no WhatsApp', {exact: false}).count(), 0);
+  assert.equal(await page.locator('details', {hasText: 'Posso entrar na fila antes do dia?'})
+    .getByText('A fila só abre no próprio dia, quando a barbearia abrir.', {exact: false}).count(), 1);
 });
 
 test('celular pequeno (360): resumo sem quebra e botões do tamanho do dedo', async t => {

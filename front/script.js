@@ -393,7 +393,7 @@ async function renderPassoData() {
     btnContinuar.className = "btn btn-secundario";
     btnContinuar.textContent = "Dia de fila";
     avisoChecagem.innerHTML = 'Nesse dia o atendimento é por ordem de chegada. '
-      + 'Entre na fila pelo site no dia. <a href="fila.html">Entrar na fila</a>';
+      + 'A fila abre no próprio dia, quando a barbearia abrir. <a href="fila.html">Ver a fila</a>';
   }
 
   // Marca visualmente o dia/atalho escolhido. Quando a varredura já sabe quantas

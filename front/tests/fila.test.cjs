@@ -253,7 +253,7 @@ test('site: dia de fila mostra o caminho da fila', async t => {
   await page.locator('.card-opcao', {hasText:'Corte'}).first().click();
   await page.locator('.card-opcao', {hasText:'Rian'}).first().click();
   await page.getByText('Nesse dia o atendimento é por ordem de chegada').waitFor();
-  const link = page.getByRole('link', {name:'Entrar na fila'});
+  const link = page.getByRole('link', {name:'Ver a fila'});
   assert.equal(await link.getAttribute('href'), 'fila.html');
 });
 
@@ -482,6 +482,7 @@ test('fila: antes de abrir diz quando abre', async t => {
   const {page} = await pagina(t, 'fila.html', {'GET /api/fila/hoje': fechadaAinda, 'GET /api/servicos': servicos});
   await page.getByText('A fila abre às 09:00').waitFor();
   assert.equal(await page.getByText('Fila fechada').count(), 0);
+  await page.getByRole('dialog').getByRole('button', {name:'Entendi'}).click();   // alerta da fila fechada
   await page.locator('#fila-nome').fill('Ana');
   await page.locator('#fila-telefone').fill('11988887777');
   await page.getByRole('button', {name:'Entrar na fila'}).click();
@@ -505,7 +506,7 @@ test('fila: fora do dia lista todos os dias de fila', async t => {
     'GET /api/servicos': servicos,
   });
   await page.getByRole('heading', {name:'Fila de fim de ano'}).waitFor();
-  await page.getByText('A fila online funciona nos dias 22, 23, 24, 29 e 30/12. Nos outros dias, marque seu horário pelo site.').waitFor();
+  await page.getByText('A fila online funciona nos dias 22, 23, 24, 29 e 30/12 e só abre no próprio dia, quando a barbearia abrir. Nos outros dias, marque seu horário pelo site.').waitFor();
   assert.equal(await page.getByRole('heading', {name:'Fila agora'}).count(), 0);
 });
 
@@ -515,7 +516,7 @@ test('fila: domingo no meio do período', async t => {
       barbeiros:[], qualquer_um:{aberta:false}},
     'GET /api/servicos': servicos,
   });
-  await page.getByText('Hoje a barbearia está fechada. A fila volta em 28/12').waitFor();
+  await page.getByText('Hoje a barbearia está fechada. A fila volta em 28/12, quando a barbearia abrir.').waitFor();
   assert.equal(await page.getByText('Agendar horário').count(), 0);
 });
 
@@ -766,4 +767,41 @@ test('painel fila: fora do dia de fila não tem Cheguei', async t => {
   await page.evaluate(() => renderFila());
   await page.getByText('Hoje não é dia de fila.').waitFor();
   assert.equal(await page.locator('.pf-presenca').count(), 0);
+});
+
+// ---------------------------------------------------------------- alerta: fila ainda fechada
+
+test('fila: dia sem fila avisa que ela só abre quando a barbearia abrir', async t => {
+  const {page} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': {dia_de_fila:false, dias_fila:['2026-12-22','2026-12-23'], barbeiros:[],
+      qualquer_um:{aberta:false}},
+    'GET /api/servicos': servicos,
+  });
+  const alerta = page.getByRole('dialog');
+  await alerta.getByRole('heading', {name:'A fila só começa quando a barbearia abrir'}).waitFor();
+  await alerta.getByText('22 e 23/12', {exact:false}).waitFor();
+  await alerta.getByText('Não dá pra entrar antes', {exact:false}).waitFor();
+  await alerta.getByRole('button', {name:'Entendi'}).click();
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  await page.reload();
+  await page.getByRole('heading', {name:'Fila de fim de ano'}).waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);   // uma vez por dia
+});
+
+test('fila: dia de fila antes de abrir avisa o horário', async t => {
+  const {page} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': {...filaHoje, abre_as:'08:00',
+      qualquer_um:{aberta:false, motivo:'Ainda não abriu', esperando:0, espera_min:null}},
+    'GET /api/servicos': servicos,
+  });
+  const alerta = page.getByRole('dialog');
+  await alerta.getByText('A fila de hoje abre às 08:00', {exact:false}).waitFor();
+});
+
+test('fila: fila aberta não mostra o alerta', async t => {
+  const {page} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': filaHoje, 'GET /api/servicos': servicos,
+  });
+  await page.getByRole('heading', {name:'Fila agora'}).waitFor();
+  assert.equal(await page.getByRole('dialog').count(), 0);
 });

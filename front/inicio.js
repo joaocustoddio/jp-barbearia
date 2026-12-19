@@ -82,7 +82,7 @@ function desenharAcoes() {
   if (periodo) {
     fim.innerHTML = `<p class="olho">Fim de ano</p>
       <p style="margin:0">Nos dias ${textoDiasFila()} o atendimento é por ordem de chegada.
-      No dia, entre na fila pelo celular e acompanhe sua vez.</p>`;
+      A fila abre no próprio dia, quando a barbearia abrir: não dá pra entrar antes.</p>`;
     fim.hidden = false;
   }
 }

@@ -78,12 +78,36 @@ async function mostrarAlertaFila(hojeFila) {
             ${avisoDePrecos(hoje) ? `<li><b>Preços de fim de ano</b><span>${avisoDePrecos(hoje)}.</span></li>` : ""}
             <li><b>Fila por ordem de chegada</b><span>${(r.dias_fila && r.dias_fila.length)
               ? `Nos dias ${datasDeFila(r.dias_fila)}`
-              : `De ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)}`}, sem hora marcada. No dia, entre na fila pelo site.</span></li>
+              : `De ${diaMesBR(periodo.inicio)} a ${diaMesBR(periodo.fim)}`}, sem hora marcada. A fila abre no próprio dia, quando a barbearia abrir. Não dá pra entrar antes.</span></li>
           </ul>`,
         acoes: `<button class="botao" type="button" data-fecha>Entendi</button>
                 <a class="botao secundario" href="index.html#como-funciona" data-fecha>Como funciona a fila</a>`,
       };
 
+  abrirJanelaAlerta(conteudo, chave);
+}
+
+/** Página da fila antes de abrir (dia sem fila, ou dia de fila antes da
+    abertura): a fila só começa quando a barbearia abre. Uma vez por dia. */
+function mostrarAlertaFilaFechada(r) {
+  if (!r) return;
+  const antesDeAbrir = r.dia_de_fila && r.abre_as;
+  const diasFila = !r.dia_de_fila && r.dias_fila && r.dias_fila.length ? r.dias_fila : null;
+  if (!antesDeAbrir && !diasFila) return;
+  const chave = `alerta-fila-fechada-${hojeLocalISO()}`;
+  if (alertaJaVisto(chave)) return;
+  const corpo = antesDeAbrir
+    ? `<p>A fila de hoje abre às <b>${r.abre_as}</b>. Não dá pra entrar antes: volte aqui nesse horário e entre na fila.</p>`
+    : `<p>A fila funciona nos dias <b>${datasDeFila(diasFila)}</b> e só abre no próprio dia, quando a barbearia abrir.</p>
+       <p>Não dá pra entrar antes: no dia, volte aqui e entre na fila.</p>`;
+  abrirJanelaAlerta({
+    titulo: "A fila só começa quando a barbearia abrir",
+    corpo,
+    acoes: `<button class="botao" type="button" data-fecha>Entendi</button>`,
+  }, chave);
+}
+
+function abrirJanelaAlerta(conteudo, chave) {
   const antes = document.activeElement;
   const fundo = document.createElement("div");
   fundo.className = "alerta-fundo";

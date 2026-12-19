@@ -127,17 +127,19 @@ async function mostrarEscolha() {
     return;
   }
 
+  mostrarAlertaFilaFechada(hoje);
+
   if (!hoje || !hoje.dia_de_fila) {
     const proximo = hoje && hoje.proximo_dia_de_fila ? dataCurta(hoje.proximo_dia_de_fila) : null;
     let texto = "Hoje o atendimento é com horário marcado. A fila online funciona nos dias de fim de ano.";
     let agendar = true;
     if (hoje && hoje.fechado_hoje) {
-      texto = proximo ? `Hoje a barbearia está fechada. A fila volta em ${proximo}.` : "Hoje a barbearia está fechada.";
+      texto = proximo ? `Hoje a barbearia está fechada. A fila volta em ${proximo}, quando a barbearia abrir.` : "Hoje a barbearia está fechada.";
       agendar = false;   // nos dias de fila o site não marca horário
     } else if (hoje && hoje.dias_fila && hoje.dias_fila.length) {
-      texto = `A fila online funciona nos dias ${datasDeFila(hoje.dias_fila)}. Nos outros dias, marque seu horário pelo site.`;
+      texto = `A fila online funciona nos dias ${datasDeFila(hoje.dias_fila)} e só abre no próprio dia, quando a barbearia abrir. Nos outros dias, marque seu horário pelo site.`;
     } else if (proximo) {
-      texto = `A fila online começa em ${proximo}. Até lá, marque seu horário pelo site.`;
+      texto = `A fila online começa em ${proximo}, quando a barbearia abrir. Até lá, marque seu horário pelo site.`;
     }
     app.innerHTML = `
       <p class="fila-olho">Fila de chegada</p>
