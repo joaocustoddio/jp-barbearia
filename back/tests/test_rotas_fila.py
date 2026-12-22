@@ -330,6 +330,73 @@ def test_situacao_de_outro_dia_e_404(cliente, ambiente, monkeypatch):
     assert cliente.get("/api/fila/abc").status_code == 404
 
 
+# ---------------------------------------------------------------- cópia curta da fila
+
+def contar_leituras(monkeypatch, ambiente):
+    leituras = []
+
+    def carregar(c, d, agora):
+        leituras.append(agora)
+        return ambiente["dia"]
+    monkeypatch.setattr(fila_dados, "carregar_dia", carregar)
+    return leituras
+
+
+def test_hoje_le_o_banco_uma_vez_para_varios_clientes(cliente, ambiente, monkeypatch):
+    leituras = contar_leituras(monkeypatch, ambiente)
+    primeira = cliente.get("/api/fila/hoje").data
+    assert cliente.get("/api/fila/hoje").data == primeira
+    assert len(leituras) == 1
+
+
+def test_situacao_reusa_o_dia_mas_le_o_proprio_lugar(cliente, ambiente, monkeypatch):
+    ambiente["dia"] = dia(lugares=[lugar(1), lugar(2)])
+    leituras = contar_leituras(monkeypatch, ambiente)
+    tokens = []
+    monkeypatch.setattr(fila_dados, "buscar_por_token",
+                        lambda c, t: tokens.append(t) or registro())
+    cliente.get("/api/fila/a")
+    cliente.get("/api/fila/b")
+    assert len(leituras) == 1
+    assert tokens == ["a", "b"]
+
+
+def test_escrita_apaga_a_copia(cliente, ambiente):
+    assert json.loads(cliente.get("/api/fila/hoje").data)["barbeiros"][0]["esperando"] == 0
+    ambiente["dia"] = dia(lugares=[lugar(1)])
+    entrar(cliente)
+    assert json.loads(cliente.get("/api/fila/hoje").data)["barbeiros"][0]["esperando"] == 1
+
+
+def test_minuto_novo_le_de_novo(cliente, ambiente, monkeypatch):
+    leituras = contar_leituras(monkeypatch, ambiente)
+    cliente.get("/api/fila/hoje")
+    monkeypatch.setattr(rotas_fila, "agora_br",
+                        lambda: datetime(2026, 12, 21, 10, 1, tzinfo=timezone(timedelta(hours=-3))))
+    cliente.get("/api/fila/hoje")
+    assert leituras == [600, 601]
+
+
+def test_copia_vence_em_segundos(cliente, ambiente, monkeypatch):
+    leituras = contar_leituras(monkeypatch, ambiente)
+    relogio = [1000.0]
+    monkeypatch.setattr(rotas_fila, "_relogio", lambda: relogio[0])
+    cliente.get("/api/fila/hoje")
+    relogio[0] += rotas_fila._CACHE_SEGUNDOS - 1
+    cliente.get("/api/fila/hoje")
+    relogio[0] += 2
+    cliente.get("/api/fila/hoje")
+    assert len(leituras) == 2
+
+
+def test_nao_guarda_o_que_mudou_enquanto_lia():
+    def lendo_enquanto_alguem_escreve():
+        rotas_fila.esquecer_cache_fila()
+        return "velho"
+    assert rotas_fila._do_cache(("x", 1), lendo_enquanto_alguem_escreve) == "velho"
+    assert rotas_fila._do_cache(("x", 1), lambda: "novo") == "novo"
+
+
 def test_situacao_posicao_e_espera(cliente, ambiente, monkeypatch):
     ambiente["dia"] = dia(lugares=[lugar(1), lugar(2)])
     monkeypatch.setattr(fila_dados, "buscar_por_token", lambda c, t: registro())
@@ -823,12 +890,21 @@ def test_ausente_depois_do_expediente_e_fila_fechada(cliente, ambiente):
     assert next(b for b in corpo["barbeiros"] if b["id"] == 2)["motivo"] == "Fila fechada"
 
 
-def test_fila_fecha_1h_antes_do_expediente_mesmo_vazia(cliente, ambiente):
+def relogio_em(monkeypatch, minutos):
+    """Leva o relógio da rota junto com o dia falso (na vida real andam juntos)."""
+    monkeypatch.setattr(rotas_fila, "agora_br",
+                        lambda: datetime(2026, 12, 21, minutos // 60, minutos % 60,
+                                         tzinfo=timezone(timedelta(hours=-3))))
+
+
+def test_fila_fecha_1h_antes_do_expediente_mesmo_vazia(cliente, ambiente, monkeypatch):
     # Expediente até 20:00: última entrada 19:00.
+    relogio_em(monkeypatch, 1139)
     ambiente["dia"] = dia(agora=1139)                     # 18:59
     corpo = json.loads(cliente.get("/api/fila/hoje").data)
     assert corpo["qualquer_um"]["aberta"] is True
     assert corpo["ultima_entrada"] == "19:00"
+    relogio_em(monkeypatch, 1140)
     ambiente["dia"] = dia(agora=1140)                     # 19:00
     corpo = json.loads(cliente.get("/api/fila/hoje").data)
     assert corpo["qualquer_um"]["aberta"] is False
@@ -839,11 +915,13 @@ def test_fila_fecha_1h_antes_do_expediente_mesmo_vazia(cliente, ambiente):
     assert resp["erro"] == "A fila de hoje já fechou."
 
 
-def test_dia_ate_as_21h_fecha_as_20h(cliente, ambiente):
+def test_dia_ate_as_21h_fecha_as_20h(cliente, ambiente, monkeypatch):
+    relogio_em(monkeypatch, 1170)
     ambiente["dia"] = dia(agora=1170, barbeiros=[barbeiro(livre=1170, abertura=420, fechamento=1260)])
     corpo = json.loads(cliente.get("/api/fila/hoje").data)    # 19:30
     assert corpo["qualquer_um"]["aberta"] is True
     assert corpo["ultima_entrada"] == "20:00"
+    relogio_em(monkeypatch, 1200)
     ambiente["dia"] = dia(agora=1200, barbeiros=[barbeiro(livre=1200, abertura=420, fechamento=1260)])
     corpo = json.loads(cliente.get("/api/fila/hoje").data)    # 20:00
     assert corpo["qualquer_um"]["aberta"] is False

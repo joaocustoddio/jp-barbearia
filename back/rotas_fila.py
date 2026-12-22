@@ -8,7 +8,9 @@ Regras em fila.py; banco em fila_dados.py.
 """
 
 import re
+import threading
 from datetime import datetime, timedelta
+from time import monotonic as _relogio
 
 import psycopg2.errors
 from flask import g, jsonify, request
@@ -120,6 +122,49 @@ def _motivo_fechada(dia, barbeiro_id, duracao):
 
 
 # -------------------------------------------------------
+# CÓPIA CURTA DO DIA (só nas leituras do cliente)
+# -------------------------------------------------------
+# Todo cliente com a página da fila aberta pergunta a cada 15 s, e todos querem
+# o mesmo dia. Em vez de ~8 idas ao banco por pergunta, o dia é lido uma vez e
+# serve todo mundo por alguns segundos (e nunca de um minuto pro outro). Toda
+# requisição que escreve (entrar, sair, chamar, painel...) apaga a cópia na hora.
+# A cópia é do processo: o Render roda 1 worker. Com mais, a escrita só apagaria
+# a do próprio worker (as dos outros venceriam sozinhas nos 10 s).
+_CACHE_SEGUNDOS = 10
+_cache_lock = threading.Lock()
+_cache = {}            # nome -> (chave, expira_em, valor)
+_cache_geracao = 0
+
+
+def esquecer_cache_fila():
+    global _cache_geracao
+    with _cache_lock:
+        _cache.clear()
+        _cache_geracao += 1
+
+
+def _do_cache(chave, calcular):
+    """O valor guardado de `chave` ou `calcular()`. Só guarda se nada escreveu
+    enquanto calculava (senão guardaria o que acabou de mudar)."""
+    with _cache_lock:
+        item = _cache.get(chave[0])
+        if item and item[0] == chave and item[1] > _relogio():
+            return item[2]
+        geracao = _cache_geracao
+    valor = calcular()
+    with _cache_lock:
+        if geracao == _cache_geracao:
+            _cache[chave[0]] = (chave, _relogio() + _CACHE_SEGUNDOS, valor)
+    return valor
+
+
+@app.teardown_request
+def _esquecer_cache_se_escreveu(_exc):
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        esquecer_cache_fila()
+
+
+# -------------------------------------------------------
 # PÚBLICAS
 # -------------------------------------------------------
 
@@ -127,6 +172,11 @@ def _motivo_fechada(dia, barbeiro_id, duracao):
 def fila_de_hoje():
     """Como está a fila agora: por barbeiro e "qualquer um". Sem nomes de clientes."""
     hoje = data_hoje().isoformat()
+    agora = _agora_min()
+    return jsonify(_do_cache(("hoje", hoje, agora), lambda: _montar_fila_hoje(hoje, agora)))
+
+
+def _montar_fila_hoje(hoje, agora):
     conn = get_connection()
     em_fila = fila_dados.dia_de_fila(conn, hoje)
     fechado = dia_fechado(hoje)[0]
@@ -137,12 +187,12 @@ def fila_de_hoje():
         periodo = fila_dados.periodo_vigente(conn, hoje)
         dias_fila = fila_dados.proximos_dias_de_fila(conn, hoje)
         conn.close()
-        return jsonify({"dia_de_fila": False, "fechado_hoje": bool(em_fila and fechado),
-                        "proximo_dia_de_fila": proximo, "periodo": periodo, "dias_fila": dias_fila,
-                        "barbeiros": [],
-                        "qualquer_um": {"aberta": False, "motivo": "Fila fechada",
-                                        "esperando": 0, "espera_min": None}})
-    dia = fila_dados.carregar_dia(conn, hoje, _agora_min())
+        return {"dia_de_fila": False, "fechado_hoje": bool(em_fila and fechado),
+                "proximo_dia_de_fila": proximo, "periodo": periodo, "dias_fila": dias_fila,
+                "barbeiros": [],
+                "qualquer_um": {"aberta": False, "motivo": "Fila fechada",
+                                "esperando": 0, "espera_min": None}}
+    dia = fila_dados.carregar_dia(conn, hoje, agora)
     periodo = fila_dados.periodo_vigente(conn, hoje)
     dias_fila = fila_dados.proximos_dias_de_fila(conn, hoje)
     conn.close()
@@ -173,7 +223,7 @@ def fila_de_hoje():
     qualquer_aberta = fechada_qualquer is None
     todos = list(dia.barbeiros) + list(dia.ausentes.values())
     ainda_vai_abrir = [b.abertura for b in todos if dia.agora_min < b.abertura]
-    return jsonify({
+    return {
         "dia_de_fila": True,
         "periodo": periodo,
         "dias_fila": dias_fila,
@@ -190,7 +240,7 @@ def fila_de_hoje():
                              if l.status == "aguardando" and l.barbeiro_id is None),
             "espera_min": _espera_para_novo(dia, None, INTERVALO_MINUTOS) if qualquer_aberta else None,
         },
-    })
+    }
 
 
 @app.route("/api/fila", methods=["POST"])
@@ -306,7 +356,8 @@ def situacao_na_fila(token):
         conn.close()
         return jsonify(corpo)
 
-    dia = fila_dados.carregar_dia(conn, hoje, _agora_min())
+    agora = _agora_min()
+    dia = _do_cache(("dia", hoje, agora), lambda: fila_dados.carregar_dia(conn, hoje, agora))
     conn.close()
     if reg["id"] in {l.id for l in dia.lugares}:
         corpo["posicao"] = fila.posicao(reg["id"], dia.lugares)

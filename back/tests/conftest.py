@@ -28,6 +28,14 @@ def sem_dias_de_fila(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def sem_copia_da_fila():
+    """A cópia curta da fila (rotas_fila) vive no processo: cada teste começa sem ela."""
+    rotas_fila = sys.modules.get("rotas_fila")
+    if rotas_fila:
+        rotas_fila.esquecer_cache_fila()
+
+
+@pytest.fixture(autouse=True)
 def sem_dias_especiais(monkeypatch):
     """Sem banco nos testes: nenhum dia especial, a não ser que o teste ponha."""
     import dias_especiais
