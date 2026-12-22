@@ -36,6 +36,10 @@ MSG_FECHOU = "A fila de hoje já fechou."
 MSG_NAO_ABRIU = "A fila de hoje ainda não abriu."
 MSG_NAO_CHEGOU = "Esse barbeiro ainda não chegou. Escolha outro ou \"Qualquer um\"."
 MSG_SEM_FILA = "Hoje o atendimento é com horário marcado. Agende pelo site."
+# Química demora e não cabe na fila: só com horário marcado (o barbeiro ainda
+# pode pôr na fila pelo painel, se quiser abrir exceção).
+CATEGORIA_QUIMICA = "Química"
+MSG_QUIMICA = "Serviços de química só com horário marcado, fora dos dias de fila."
 MSG_LINK = "Esse link não vale mais."
 
 
@@ -64,13 +68,23 @@ def _abertos(dia):
 
 
 def _espera_para_novo(dia, barbeiro_id, duracao):
-    """Minutos de espera de quem entrar agora (None se ninguém atende)."""
+    """Minutos de espera de quem entrar agora (None se ninguém atende): conta
+    simples com quem está esperando esse barbeiro (ou todos, em "qualquer um")."""
     novo = fila.Lugar(id=10 ** 9, barbeiro_id=barbeiro_id, atendido_por=None,
                       status="aguardando", duracao_min=duracao)
     est = fila.estimar_fila(dia.agora_min, _abertos(dia), dia.lugares + [novo])
     if novo.id not in est:
         return None
-    return fila.arredondar_espera(est[novo.id][1] - dia.agora_min)
+    esperando = [l for l in dia.lugares if l.status == "aguardando"
+                 and (barbeiro_id is None or l.barbeiro_id == barbeiro_id)]
+    return fila.espera_simples(esperando, len(_abertos(dia)) if barbeiro_id is None else 1)
+
+
+def _espera_do_lugar(dia, lugar_id, lugares):
+    """Espera de quem já está na fila: conta simples com quem está na frente."""
+    meu = next(l for l in lugares if l.id == lugar_id)
+    barbeiros = len(_abertos(dia)) if meu.barbeiro_id is None and meu.status != "chamado" else 1
+    return fila.espera_simples(fila.na_frente(lugar_id, lugares), barbeiros)
 
 
 def _ultima_entrada(b):
@@ -207,6 +221,8 @@ def entrar_na_fila():
         servico = servico_na_data(conn, dados.get("servico_id"), hoje)
         if not servico:
             return jsonify({"erro": "Serviço indisponível."}), 400
+        if servico.get("categoria") == CATEGORIA_QUIMICA:
+            return jsonify({"erro": MSG_QUIMICA}), 400
 
         # Trava a fila do dia: duas entradas ao mesmo tempo esperam uma a outra.
         conn.execute("SELECT id FROM barbeiros WHERE ativo = 1 FOR UPDATE")
@@ -241,7 +257,7 @@ def entrar_na_fila():
                       status="aguardando", duracao_min=duracao)
     lugares = dia.lugares + [novo]
     est = fila.estimar_fila(dia.agora_min, _abertos(dia), lugares)
-    espera = fila.arredondar_espera(est[lugar_id][1] - dia.agora_min) if lugar_id in est else None
+    espera = _espera_do_lugar(dia, lugar_id, lugares) if lugar_id in est else None
     return jsonify({"token": token, "posicao": fila.posicao(lugar_id, lugares),
                     "espera_min": espera}), 201
 
@@ -297,7 +313,7 @@ def situacao_na_fila(token):
         corpo["a_frente"] = corpo["posicao"] - 1
         est = fila.estimar_fila(dia.agora_min, dia.barbeiros, dia.lugares)
         if reg["id"] in est:
-            corpo["espera_min"] = fila.arredondar_espera(est[reg["id"]][1] - dia.agora_min)
+            corpo["espera_min"] = _espera_do_lugar(dia, reg["id"], dia.lugares)
     return jsonify(corpo)
 
 

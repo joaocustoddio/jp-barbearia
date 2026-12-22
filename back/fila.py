@@ -8,6 +8,7 @@ estado valem. O acesso ao banco fica em fila_dados.py.
 Tempo sempre em minutos desde 00:00 do dia.
 """
 
+import math
 from dataclasses import dataclass
 
 from config import MARGEM_ULTIMA_ENTRADA_MIN, tolerancia_para
@@ -138,6 +139,30 @@ def posicao(lugar_id, lugares):
         return 1
     frente = ordem[:ordem.index(meu)]
     return 1 + sum(1 for o in frente if _concorre(o, meu.barbeiro_id))
+
+
+# Espera mostrada ao cliente: conta simples, pra não assustar nem prometer
+# demais. 40 min por pessoa na frente; 50 nos serviços de 50 min (Corte + Barba).
+MIN_POR_PESSOA = 40
+MIN_POR_PESSOA_LONGO = 50
+
+
+def _tempo_simples(lugar):
+    return MIN_POR_PESSOA_LONGO if lugar.duracao_min >= MIN_POR_PESSOA_LONGO else MIN_POR_PESSOA
+
+
+def espera_simples(na_frente, barbeiros=1):
+    """Minutos de espera: soma de quem está na frente, dividida pelos barbeiros que atendem."""
+    return arredondar_espera(math.ceil(sum(_tempo_simples(l) for l in na_frente) / max(1, barbeiros)))
+
+
+def na_frente(lugar_id, lugares):
+    """Os lugares ativos na frente de `lugar_id` que disputam o mesmo barbeiro."""
+    ordem = _ordem(lugares)
+    meu = next(l for l in ordem if l.id == lugar_id)
+    if meu.status == "chamado":
+        return []
+    return [o for o in ordem[:ordem.index(meu)] if _concorre(o, meu.barbeiro_id)]
 
 
 def arredondar_espera(minutos):

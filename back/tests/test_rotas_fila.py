@@ -126,7 +126,7 @@ def test_hoje_lista_espera_por_barbeiro(cliente, ambiente):
     jp = next(b for b in corpo["barbeiros"] if b["id"] == 1)
     assert jp["aberta"] is True
     assert jp["esperando"] == 2
-    assert jp["espera_min"] == 60
+    assert jp["espera_min"] == 80   # 40 min por pessoa
     assert corpo["qualquer_um"]["aberta"] is True
 
 
@@ -337,7 +337,7 @@ def test_situacao_posicao_e_espera(cliente, ambiente, monkeypatch):
     assert corpo["status"] == "aguardando"
     assert corpo["posicao"] == 2
     assert corpo["a_frente"] == 1
-    assert corpo["espera_min"] == 30
+    assert corpo["espera_min"] == 40
     assert corpo["barbeiro"] == "JP"
     assert corpo["servico"] == "Corte"
     assert corpo["tolerancia_min"] == 10
@@ -796,7 +796,7 @@ def test_qualquer_um_conta_so_quem_chegou(cliente, ambiente):
     ambiente["dia"] = dia(barbeiros=[barbeiro(1)], ausentes=[barbeiro(2)],
                           lugares=[lugar(1, None), lugar(2, None)])
     corpo = json.loads(cliente.get("/api/fila/hoje").data)
-    assert corpo["qualquer_um"]["espera_min"] == 60
+    assert corpo["qualquer_um"]["espera_min"] == 80
 
 
 def test_ninguem_chegou_ainda_nao_abriu(cliente, ambiente):
@@ -955,3 +955,34 @@ def test_so_presentes_separa_quem_nao_chegou():
     assert trabalhando == [jp]
     assert abertos == {1}
     assert ausentes == {2: rian}
+
+
+# ================================================================ QUÍMICA / ESPERA SIMPLES
+
+def test_quimica_nao_entra_na_fila(cliente, ambiente, monkeypatch):
+    monkeypatch.setattr(rotas_fila, "servico_na_data",
+                        lambda c, sid, d: {"duracao_min": 60, "valor_centavos": 9000, "categoria": "Química"})
+    status, resp = entrar(cliente)
+    assert status == 400
+    assert "química" in resp["erro"]
+    assert ambiente["inseridos"] == []
+
+
+def test_espera_corte_e_barba_conta_50(cliente, ambiente):
+    ambiente["dia"] = dia(lugares=[lugar(1), lugar(2, dur=50)])
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    jp = next(b for b in corpo["barbeiros"] if b["id"] == 1)
+    assert jp["espera_min"] == 90   # 40 + 50
+
+
+def test_espera_qualquer_um_divide_pelos_barbeiros(cliente, ambiente):
+    ambiente["dia"] = dia(barbeiros=[barbeiro(1), barbeiro(2)], lugares=[lugar(1, None), lugar(2, None)])
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    assert corpo["qualquer_um"]["espera_min"] == 40   # 80 / 2
+
+
+def test_espera_ninguem_na_frente_e_zero(cliente, ambiente):
+    ambiente["dia"] = dia(lugares=[])
+    corpo = json.loads(cliente.get("/api/fila/hoje").data)
+    jp = next(b for b in corpo["barbeiros"] if b["id"] == 1)
+    assert jp["espera_min"] == 0

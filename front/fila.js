@@ -68,9 +68,9 @@ function dataCurta(iso) {
   return `${d}/${m}`;
 }
 
+// Sem número quando não tem ninguém na frente: o barbeiro pode estar ocupado.
 function textoEspera(min) {
-  if (min == null) return "calculando a espera";
-  return min === 0 ? "é agora" : `uns ${min} min`;
+  return min ? ` · uns ${min} min` : "";
 }
 
 function horaAgora() {
@@ -156,7 +156,7 @@ async function mostrarEscolha() {
             aria-pressed="false">
       <span class="cartao-avatar">${b.foto ? `<img src="img/${esc(b.foto)}" alt="">` : esc(b.nome.charAt(0))}</span>
       <span class="cartao-info"><b>${esc(b.nome)}</b>
-        <span>${b.aberta ? `${b.esperando} esperando · ${textoEspera(b.espera_min)}` : esc(b.motivo || "Fila fechada")}</span>
+        <span>${b.aberta ? `${b.esperando} esperando${textoEspera(b.espera_min)}` : esc(b.motivo || "Fila fechada")}</span>
       </span>
     </button>`).join("");
 
@@ -170,7 +170,7 @@ async function mostrarEscolha() {
       <button type="button" class="cartao-barbeiro" data-id="" ${qualquer.aberta ? "" : "disabled"} aria-pressed="false">
         <span class="cartao-avatar">★</span>
         <span class="cartao-info"><b>Qualquer um</b>
-          <span>${qualquer.aberta ? `O primeiro que liberar · ${textoEspera(qualquer.espera_min)}` : esc(qualquer.motivo || "Fila fechada")}</span>
+          <span>${qualquer.aberta ? `O primeiro que liberar${textoEspera(qualquer.espera_min)}` : esc(qualquer.motivo || "Fila fechada")}</span>
         </span>
       </button>
       ${cartoes}
@@ -184,7 +184,7 @@ async function mostrarEscolha() {
       </label>
       <label class="fila-campo">Serviço
         <select id="fila-servico">
-          ${(servicos || []).map((s) => `<option value="${s.id}">${esc(s.nome)} · R$ ${Number(s.preco).toFixed(2).replace(".", ",")}</option>`).join("")}
+          ${(servicos || []).filter((s) => s.categoria !== "Química").map((s) => `<option value="${s.id}">${esc(s.nome)} · R$ ${Number(s.preco).toFixed(2).replace(".", ",")}</option>`).join("")}
         </select>
       </label>
       <p class="fila-erro" id="fila-erro" role="alert"></p>
@@ -391,7 +391,7 @@ function mostrarSituacao(token, s) {
       <span class="fila-numero">${s.posicao != null ? `${s.posicao}º` : "–"}</span>
       <p class="fila-detalhe">${s.espera_min == null && s.posicao != null
         ? "Seu barbeiro está indisponível agora. Fale com a barbearia."
-        : `${frente} · ${textoEspera(s.espera_min)}`}</p>
+        : `${frente}${textoEspera(s.espera_min)}`}</p>
       <p class="fila-detalhe"><b>${esc(s.barbeiro)}</b> · ${esc(s.servico)}</p>
     </div>
     <div class="fila-aviso">

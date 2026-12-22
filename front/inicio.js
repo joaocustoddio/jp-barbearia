@@ -57,7 +57,7 @@ function desenharAcoes() {
     const esperando = (filaHojeInicio.barbeiros || []).reduce((t, b) => t + (b.esperando || 0), 0)
                     + (q.esperando || 0);
     let situacao = "Fila fechada";
-    if (q.aberta) situacao = `${esperando} esperando · ${q.espera_min ? `uns ${q.espera_min} min` : "é agora"}`;
+    if (q.aberta) situacao = `${esperando} esperando${q.espera_min ? ` · uns ${q.espera_min} min` : ""}`;
     else if (q.motivo === "Ainda não abriu") {
       situacao = filaHojeInicio.abre_as ? `A fila abre às ${filaHojeInicio.abre_as}` : "A fila ainda não abriu";
     }

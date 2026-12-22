@@ -805,3 +805,18 @@ test('fila: fila aberta não mostra o alerta', async t => {
   await page.getByRole('heading', {name:'Fila agora'}).waitFor();
   assert.equal(await page.getByRole('dialog').count(), 0);
 });
+
+// ---------------------------------------------------------------- química e espera sem número
+
+test('fila: química não aparece e ninguém esperando fica sem estimativa', async t => {
+  const {page} = await pagina(t, 'fila.html', {
+    'GET /api/fila/hoje': {...filaHoje, barbeiros:[
+      {id:2, nome:'Rian', foto:null, aberta:true, motivo:null, esperando:0, espera_min:0}]},
+    'GET /api/servicos': [{id:1, nome:'Degradê', preco:50, duracao_min:40, categoria:'Cortes'},
+      {id:9, nome:'Corte + Progressiva', preco:90, duracao_min:60, categoria:'Química'}],
+  });
+  await page.locator('.cartao-barbeiro', {hasText:'Rian'}).getByText('0 esperando', {exact:true}).waitFor();
+  const opcoes = await page.locator('#fila-servico option').allTextContents();
+  assert.equal(opcoes.length, 1);
+  assert.ok(opcoes[0].startsWith('Degradê'));
+});
