@@ -33,6 +33,10 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 # Tamanho: precisa ser >= ao número de threads do gunicorn (ver Procfile), senão
 # uma thread fica esperando conexão livre. Ajustável por DB_POOL_MAX.
 _POOL_MAX = int(os.getenv("DB_POOL_MAX", "6"))
+# Quantas ficam abertas paradas. O pool do psycopg2 FECHA toda conexão devolvida
+# além desse número: com 1, cada thread a mais abria conexão nova (~2s) a cada
+# requisição simultânea. 4 = uma por thread do gunicorn.
+_POOL_MIN = min(int(os.getenv("DB_POOL_MIN", "4")), _POOL_MAX)
 _pool = None
 _pool_lock = threading.Lock()
 
@@ -44,7 +48,7 @@ def _obter_pool():
         with _pool_lock:
             if _pool is None:   # confere de novo já com o lock
                 _pool = psycopg2.pool.ThreadedConnectionPool(
-                    1, _POOL_MAX, DATABASE_URL, connect_timeout=15
+                    _POOL_MIN, _POOL_MAX, DATABASE_URL, connect_timeout=15
                 )
     return _pool
 
