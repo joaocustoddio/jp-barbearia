@@ -175,7 +175,13 @@ def init_db():
     Cria as tabelas (se não existirem) e insere os dados de exemplo
     (serviços e barbeiros) apenas na primeira vez.
     """
-    conn = get_connection()
+    # Conexão só dela (fora do pool) e em autocommit: cada ALTER/índice grava na
+    # hora e solta a tabela. Numa transação só, o boot segurava as tabelas até o
+    # fim; no deploy o servidor antigo ainda atende, e isso travava o site e deu
+    # deadlock com um pedido de cliente (22/12).
+    pgconn = psycopg2.connect(DATABASE_URL, connect_timeout=15)
+    pgconn.autocommit = True
+    conn = _Conexao(pgconn)
     cur = conn.cursor()
 
     # ---------------------------------------------------------
