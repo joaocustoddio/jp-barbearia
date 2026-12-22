@@ -105,6 +105,10 @@ async function renderDiasDeFila(container) {
 const FILA_ATUALIZA_MS = 10000;
 let filaTimer = null;
 let filaUltima = null;   // última listagem (barbeiros pro formulário)
+// "Quem atende" escolhido em cada cartão (id do lugar -> barbeiro). O painel se
+// redesenha a cada 10 s e, sem isso, o seletor voltava pro padrão sem ninguém ver.
+const escolhasFila = new Map();
+let quemAtendeDesde = 0;   // quando o seletor ganhou foco
 
 const ROTULO_STATUS = {
   concluido: "Concluído", nao_veio: "Não veio", saiu: "Saiu", removido: "Removido",
@@ -126,20 +130,33 @@ function trabalhandoHoje(r) {
   return (r.barbeiros || []).map((b) => b.id);
 }
 
-// Botões que mandam o cliente pra um barbeiro. Dono e salão escolhem quem atende
-// (é assim que se redistribui a fila de um barbeiro que ficou indisponível); o
-// barbeiro, logado, atende ele mesmo. Nunca oferece um barbeiro fora do dia.
+// Dono e salão: quem trabalha hoje, mesmo quem ainda não tocou em "Cheguei" (o
+// JP atende pelo login de dono e pode marcar depois de já estar cortando).
+function quemTrabalhaHoje(r) {
+  const todos = (r.presenca || []).map((b) => b.id);
+  return todos.length ? todos : trabalhandoHoje(r);
+}
+
+// Botões que mandam o cliente pra um barbeiro. O barbeiro, logado, atende ele
+// mesmo. Dono e salão escolhem quem atende: vem marcado quem o cliente escolheu
+// (ou quem chamou); se outro barbeiro corta, trocam aqui. "Qualquer um" vem
+// vazio e precisa escolher. Nunca oferece um barbeiro fora do dia.
 function acoesComBarbeiro(l, r, acoes, preferido) {
-  const ids = trabalhandoHoje(r);
-  if (!ids.length) return "";
-  const padrao = ids.includes(preferido) ? preferido : ids[0];
   if (API.admin.papel() === "barbeiro") {
+    const ids = trabalhandoHoje(r);
+    if (!ids.length) return "";
+    const padrao = ids.includes(preferido) ? preferido : ids[0];
     return acoes.map(([acao, rotulo, estilo]) =>
       `<button class="btn-mini nav-btn ${estilo}" data-acao="${acao}" data-id="${l.id}" data-barbeiro="${padrao}">${rotulo}</button>`).join("");
   }
-  const opcoes = ids.map((id) =>
-    `<option value="${id}"${id === padrao ? " selected" : ""}>${escapeHTML(nomeDoBarbeiro(r, id))}</option>`).join("");
-  return `<select class="campo-input pf-quem" aria-label="Quem atende">${opcoes}</select>`
+  const ids = quemTrabalhaHoje(r);
+  if (!ids.length) return "";
+  const escolha = escolhasFila.get(l.id);
+  const marcado = ids.includes(escolha) ? escolha : (ids.includes(preferido) ? preferido : null);
+  const opcoes = `<option value=""${marcado == null ? " selected" : ""}>Quem atende?</option>`
+    + ids.map((id) =>
+      `<option value="${id}"${id === marcado ? " selected" : ""}>${escapeHTML(nomeDoBarbeiro(r, id))}</option>`).join("");
+  return `<select class="campo-input pf-quem" aria-label="Quem atende" data-lugar="${l.id}">${opcoes}</select>`
     + acoes.map(([acao, rotulo, estilo]) =>
       `<button class="btn-mini nav-btn ${estilo}" data-acao="${acao}" data-id="${l.id}" data-escolhe="1">${rotulo}</button>`).join("");
 }
@@ -158,7 +175,7 @@ function cartaoChamado(l, r) {
         ${l.whatsapp ? `<a class="btn-mini nav-btn pf-wa" href="${escapeHTML(l.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
         ${trabalhandoHoje(r).includes(l.atendido_por)
           ? `<button class="btn-mini nav-btn pf-principal" data-acao="comecar" data-id="${l.id}">Começar</button>`
-          : acoesComBarbeiro(l, r, [["comecar", "Começar", "pf-principal"]], null)}
+          : acoesComBarbeiro(l, r, [["comecar", "Começar", "pf-principal"]], l.atendido_por)}
         <button class="btn-mini nav-btn pf-sair" data-acao="nao-veio" data-id="${l.id}">Não veio</button>
       </div>
     </div>`;
@@ -321,6 +338,16 @@ async function renderFila() {
     } catch (e) { erro.textContent = e.message; }
   });
 
+  painel.addEventListener("focusin", (ev) => {
+    if (ev.target.closest(".pf-quem")) quemAtendeDesde = Date.now();
+  });
+  painel.addEventListener("change", (ev) => {
+    const sel = ev.target.closest(".pf-quem");
+    if (!sel) return;
+    escolhasFila.set(Number(sel.dataset.lugar), sel.value ? Number(sel.value) : null);
+    sel.blur();   // solta o foco: a atualização de 10 s volta a rodar
+  });
+
   painel.addEventListener("click", async (ev) => {
     const presenca = ev.target.closest("[data-presenca]");
     if (presenca) {
@@ -353,6 +380,11 @@ async function renderFila() {
       acao.textContent = "Confirmar";
       return;
     }
+    const seletor = acao && acao.dataset.escolhe && acao.closest(".pf-card").querySelector(".pf-quem");
+    if (seletor && !seletor.value) {
+      erro.textContent = "Escolha quem atende.";
+      return;
+    }
     botao.disabled = true;
     erro.textContent = "";
     // Chamar já abre o WhatsApp com a mensagem pronta. A aba abre no toque (depois
@@ -363,7 +395,6 @@ async function renderFila() {
       let resp;
       if (chamar) resp = await API.admin.fila.chamarProximo(Number(chamar.dataset.chamar));
       else {
-        const seletor = acao.dataset.escolhe && acao.closest(".pf-card").querySelector(".pf-quem");
         const quem = acao.dataset.barbeiro || (seletor && seletor.value);
         resp = await API.admin.fila.acao(acao.dataset.id, acao.dataset.acao, quem ? Number(quem) : null);
       }
@@ -383,8 +414,16 @@ async function renderFila() {
   clearInterval(filaTimer);
   filaTimer = setInterval(() => {
     if (!document.getElementById("painel-fila")) { clearInterval(filaTimer); return; }
-    if (!document.hidden) atualizarFila();
+    if (!document.hidden && !escolhendoQuemAtende()) atualizarFila();
   }, FILA_ATUALIZA_MS);
+}
+
+// Com o seletor "Quem atende" aberto, a atualização espera: redesenhar fecharia a
+// lista e a escolha se perderia. Passados 20 s, atualiza mesmo assim.
+function escolhendoQuemAtende() {
+  const el = document.activeElement;
+  return !!(el && el.classList && el.classList.contains("pf-quem"))
+    && Date.now() - quemAtendeDesde < 20000;
 }
 
 /** Nos dias de fila a aba Fila vai pra frente e abre primeiro. */

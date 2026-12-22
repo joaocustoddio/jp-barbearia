@@ -635,22 +635,79 @@ test('painel fila: salão chama pelo barbeiro escolhido', async t => {
   assert.deepEqual(post.body, {barbeiro_id:2});
 });
 
-test('painel fila: cliente de barbeiro indisponível vai para outro', async t => {
+// Dia de fila: JP ainda sem "Cheguei"; Rian e Gabriel já chegaram.
+const presencaDia = [{id:1, nome:'JP', presente:false, desde:null},
+  {id:2, nome:'Rian', presente:true, desde:agoraISO(60)},
+  {id:3, nome:'Gabriel', presente:true, desde:agoraISO(50)}];
+const nomes3 = {'1':'JP', '2':'Rian', '3':'Gabriel'};
+
+test('painel fila: dono começa cliente do JP antes do Cheguei e vai pro JP', async t => {
+  // 22/12: o seletor só tinha quem chegou e caía no Rian, o primeiro da lista.
   const {page, requisicoes} = await pagina(t, 'admin.html', {
-    'GET /api/admin/fila': {...listagem([lugarFila({barbeiro_id:1})]), indisponiveis:[1],
-      nomes:{'1':'JP', '2':'Rian'}},
+    'GET /api/admin/fila': {...listagem([lugarFila({barbeiro_id:1})], [{id:2, nome:'Rian'}, {id:3, nome:'Gabriel'}]),
+      indisponiveis:[1], nomes:nomes3, presenca:presencaDia},
+    'POST /api/admin/fila/5/comecar': {lugar: lugarFila({status:'atendendo', atendido_por:1}), agendamento_id:9},
+  }, comoAdmin('master'));
+  await page.evaluate(() => renderFila());
+  const card = page.locator('.pf-card', {hasText:'Ana'});
+  await card.locator('.pf-quem').waitFor();
+  assert.equal(await card.locator('.pf-quem').inputValue(), '1');
+  await card.getByRole('button', {name:'Começar'}).click();
+  await new Promise(r => setTimeout(r, 300));
+  const post = requisicoes.find(r => r.url.pathname === '/api/admin/fila/5/comecar');
+  assert.deepEqual(post.body, {barbeiro_id:1});
+});
+
+test('painel fila: cliente do JP ausente dá pra passar pro Rian no seletor', async t => {
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': {...listagem([lugarFila({barbeiro_id:1})], [{id:2, nome:'Rian'}, {id:3, nome:'Gabriel'}]),
+      indisponiveis:[1], nomes:nomes3, presenca:presencaDia},
     'POST /api/admin/fila/5/chamar': {lugar: lugarFila({status:'chamado', atendido_por:2}), whatsapp:null},
   }, comoAdmin('master'));
   await page.evaluate(() => renderFila());
   const card = page.locator('.pf-card', {hasText:'Ana'});
   await card.getByText('Barbeiro fora da fila').waitFor();
-  await card.getByText('JP', {exact:false}).first().waitFor();
-  assert.equal(await page.locator('[data-barbeiro="1"]').count(), 0, 'nada pode ir para o barbeiro ausente');
-  assert.equal(await card.locator('.pf-quem').inputValue(), '2');
+  await card.locator('.pf-quem').selectOption('2');
   await card.getByRole('button', {name:'Chamar', exact:true}).click();
   await new Promise(r => setTimeout(r, 300));
   const post = requisicoes.find(r => r.url.pathname === '/api/admin/fila/5/chamar');
   assert.deepEqual(post.body, {barbeiro_id:2});
+});
+
+test('painel fila: qualquer um pede pra escolher quem atende', async t => {
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': {...listagem([lugarFila({barbeiro_id:null})], [{id:1, nome:'JP'}, {id:2, nome:'Rian'}]),
+      nomes:nomes3},
+    'POST /api/admin/fila/5/comecar': {lugar: lugarFila({status:'atendendo', atendido_por:2}), agendamento_id:9},
+  }, comoAdmin('salao'));
+  await page.evaluate(() => renderFila());
+  const card = page.locator('.pf-card', {hasText:'Ana'});
+  await card.locator('.pf-quem').waitFor();
+  assert.equal(await card.locator('.pf-quem').inputValue(), '');
+  await card.getByRole('button', {name:'Começar'}).click();
+  await page.getByText('Escolha quem atende.').waitFor();
+  assert.equal(requisicoes.filter(r => r.method === 'POST').length, 0);
+  await card.locator('.pf-quem').selectOption('2');
+  await card.getByRole('button', {name:'Começar'}).click();
+  await new Promise(r => setTimeout(r, 300));
+  const post = requisicoes.find(r => r.url.pathname === '/api/admin/fila/5/comecar');
+  assert.deepEqual(post.body, {barbeiro_id:2});
+});
+
+test('painel fila: a escolha de quem atende fica depois de atualizar', async t => {
+  const {page} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': {...listagem([lugarFila({barbeiro_id:1})], [{id:1, nome:'JP'}, {id:2, nome:'Rian'}]),
+      nomes:nomes3},
+  }, comoAdmin('master'));
+  await page.evaluate(() => renderFila());
+  const quem = page.locator('.pf-card', {hasText:'Ana'}).locator('.pf-quem');
+  await quem.waitFor();
+  await quem.focus();
+  assert.equal(await page.evaluate(() => escolhendoQuemAtende()), true, 'aberto: não redesenha');
+  await quem.selectOption('2');
+  assert.equal(await page.evaluate(() => escolhendoQuemAtende()), false, 'escolheu: volta a atualizar');
+  await page.evaluate(() => atualizarFila());
+  assert.equal(await quem.inputValue(), '2');
 });
 
 test('painel fila: chamado de barbeiro indisponível aparece', async t => {
