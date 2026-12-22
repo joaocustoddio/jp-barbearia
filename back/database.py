@@ -754,14 +754,16 @@ def unificar_clientes():
          WHERE agendamentos.cliente_id = duplicada.antiga
     """)
 
-    # 2. Apaga as fichas que ficaram sem nenhum agendamento. Como `agendamentos`
-    #    é a única tabela que referencia `clientes`, uma ficha sem agendamento
-    #    não é usada em lugar nenhum.
+    # 2. Apaga as fichas que ficaram sem uso. A fila também aponta pra
+    #    `clientes` (quem só entrou na fila não tem agendamento): essas ficam.
     cur = conn.cursor()
     cur.execute("""
         DELETE FROM clientes
          WHERE NOT EXISTS (
             SELECT 1 FROM agendamentos WHERE agendamentos.cliente_id = clientes.id
+         )
+           AND NOT EXISTS (
+            SELECT 1 FROM fila WHERE fila.cliente_id = clientes.id
          )
     """)
     apagadas = cur.rowcount
