@@ -195,8 +195,7 @@ function cartaoAguardando(l, r) {
     <div class="pf-card">
       <div class="pf-card-info"><b>${escapeHTML(l.nome)}</b>
         <span>${escapeHTML(l.servico || "")} · ${escapeHTML(nomeDoBarbeiro(r, l.barbeiro_id))} · há ${minutosDesde(l.entrou_em)} min</span>
-        ${indisponivel ? `<span class="pf-atrasado">Barbeiro fora da fila</span>`
-          : (l.inicio_estimado ? `<span>Previsto ${escapeHTML(l.inicio_estimado)}</span>` : "")}
+        ${indisponivel ? `<span class="pf-atrasado">Barbeiro fora da fila</span>` : ""}
       </div>
       <div class="pf-acoes">
         ${acoesComBarbeiro(l, r, [["chamar", "Chamar", "pf-wa"], ["comecar", "Começar", "pf-secundario"]], l.barbeiro_id)}
@@ -293,7 +292,7 @@ async function abrirFormularioFila(form) {
   form.hidden = !form.hidden;
   if (form.hidden) return;
   const servicos = await API.listarServicos(hojeISO()).catch(() => []);
-  const barbeiros = (filaUltima && filaUltima.barbeiros) || [];
+  const barbeiros = filaUltima ? quemTrabalhaHoje(filaUltima) : [];
   form.innerHTML = `
     <label>Nome<input id="pf-nome" class="campo-input" required></label>
     <label>WhatsApp (opcional)<input id="pf-tel" class="campo-input" type="tel" inputmode="numeric"></label>
@@ -301,7 +300,7 @@ async function abrirFormularioFila(form) {
       ${servicos.map((s) => `<option value="${s.id}">${escapeHTML(s.nome)}</option>`).join("")}</select></label>
     <label>Barbeiro<select id="pf-barbeiro" class="campo-input">
       <option value="">Qualquer um</option>
-      ${barbeiros.map((b) => `<option value="${b.id}">${escapeHTML(b.nome)}</option>`).join("")}</select></label>
+      ${barbeiros.map((id) => `<option value="${id}">${escapeHTML(nomeDoBarbeiro(filaUltima, id))}</option>`).join("")}</select></label>
     <button class="btn" type="submit">Pôr na fila</button>`;
 }
 

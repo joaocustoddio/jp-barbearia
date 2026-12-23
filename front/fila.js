@@ -68,11 +68,6 @@ function dataCurta(iso) {
   return `${d}/${m}`;
 }
 
-// Sem número quando não tem ninguém na frente: o barbeiro pode estar ocupado.
-function textoEspera(min) {
-  return min ? ` · uns ${min} min` : "";
-}
-
 function horaAgora() {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -156,7 +151,7 @@ async function mostrarEscolha() {
             aria-pressed="false">
       <span class="cartao-avatar">${b.foto ? `<img src="img/${esc(b.foto)}" alt="">` : esc(b.nome.charAt(0))}</span>
       <span class="cartao-info"><b>${esc(b.nome)}</b>
-        <span>${b.aberta ? `${b.esperando} esperando${textoEspera(b.espera_min)}` : esc(b.motivo || "Fila fechada")}</span>
+        <span>${b.aberta ? `${b.esperando} esperando` : esc(b.motivo || "Fila fechada")}</span>
       </span>
     </button>`).join("");
 
@@ -170,7 +165,7 @@ async function mostrarEscolha() {
       <button type="button" class="cartao-barbeiro" data-id="" ${qualquer.aberta ? "" : "disabled"} aria-pressed="false">
         <span class="cartao-avatar">★</span>
         <span class="cartao-info"><b>Qualquer um</b>
-          <span>${qualquer.aberta ? `O primeiro que liberar${textoEspera(qualquer.espera_min)}` : esc(qualquer.motivo || "Fila fechada")}</span>
+          <span>${qualquer.aberta ? "O primeiro que liberar" : esc(qualquer.motivo || "Fila fechada")}</span>
         </span>
       </button>
       ${cartoes}
@@ -391,7 +386,7 @@ function mostrarSituacao(token, s) {
       <span class="fila-numero">${s.posicao != null ? `${s.posicao}º` : "–"}</span>
       <p class="fila-detalhe">${s.espera_min == null && s.posicao != null
         ? "Seu barbeiro está indisponível agora. Fale com a barbearia."
-        : `${frente}${textoEspera(s.espera_min)}`}</p>
+        : frente}</p>
       <p class="fila-detalhe"><b>${esc(s.barbeiro)}</b> · ${esc(s.servico)}</p>
     </div>
     <div class="fila-aviso">

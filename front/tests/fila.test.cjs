@@ -282,7 +282,7 @@ test('fila: escolher barbeiro e entrar', async t => {
     'GET /api/fila/tok': situacao({posicao:3, a_frente:2, espera_min:60}),
   });
   await page.getByText('Rian').first().waitFor();
-  await page.getByText('2 esperando · uns 60 min').waitFor();
+  await page.getByText('2 esperando', {exact:true}).waitFor();
   await page.getByText('Qualquer um').first().waitFor();
   await page.locator('.cartao-barbeiro', {hasText:'Rian'}).click();
   await page.locator('#fila-nome').fill('Ana');
@@ -328,10 +328,10 @@ test('fila: barbeiro de folga aparece apagado', async t => {
   await page.getByText('De folga hoje').waitFor();
 });
 
-test('fila: posição e espera de quem já está na fila', async t => {
+test('fila: posição de quem já está na fila, sem estimativa de tempo', async t => {
   const {page} = await pagina(t, 'fila.html', {'GET /api/fila/tok': situacao()}, comToken());
   await page.getByText('4º').waitFor();
-  await page.getByText('3 na sua frente · uns 35 min').waitFor();
+  await page.getByText('3 na sua frente', {exact:true}).waitFor();
   assert.equal(await page.getByText('Já vem vindo').count(), 0);
 });
 
@@ -344,7 +344,7 @@ test('fila: Já vem vindo com 15 min', async t => {
 test('fila: sem Já vem vindo com 20 min', async t => {
   const {page} = await pagina(t, 'fila.html',
     {'GET /api/fila/tok': situacao({posicao:2, a_frente:1, espera_min:20})}, comToken());
-  await page.getByText('1 na sua frente · uns 20 min').waitFor();
+  await page.getByText('1 na sua frente', {exact:true}).waitFor();
   assert.equal(await page.getByText('Já vem vindo').count(), 0);
 });
 
@@ -749,6 +749,33 @@ test('painel fila: pôr na fila sem telefone', async t => {
   assert.deepEqual(post.body, {nome:'Seu Zé', servico_id:1, barbeiro_id:null});
 });
 
+test('painel fila: pôr na fila lista quem ainda não tocou em Cheguei', async t => {
+  // 23/12: formulário aberto antes do "Cheguei" do Rian ficava sem ele.
+  const {page, requisicoes} = await pagina(t, 'admin.html', {
+    'GET /api/admin/fila': {...listagem([], [{id:2, nome:'Rian'}, {id:3, nome:'Gabriel'}]),
+      indisponiveis:[1], nomes:nomes3, presenca:presencaDia},
+    'GET /api/servicos': [{id:1, nome:'Corte', preco:40, duracao_min:30}],
+    'POST /api/admin/fila': {id:7},
+  }, comoAdmin('master'));
+  await page.evaluate(() => renderFila());
+  await page.getByRole('button', {name:'+ Pôr na fila'}).click();
+  await page.locator('#pf-nome').fill('Seu Zé');
+  assert.deepEqual(await page.locator('#pf-barbeiro option').allTextContents(),
+    ['Qualquer um', 'JP', 'Rian', 'Gabriel']);
+  await page.locator('#pf-barbeiro').selectOption('1');
+  await page.getByRole('button', {name:'Pôr na fila', exact:true}).click();
+  await new Promise(r => setTimeout(r, 300));
+  const post = requisicoes.find(r => r.method === 'POST' && r.url.pathname === '/api/admin/fila');
+  assert.deepEqual(post.body, {nome:'Seu Zé', servico_id:1, barbeiro_id:1});
+});
+
+test('painel fila: quem espera aparece sem horário previsto', async t => {
+  const {page} = await pagina(t, 'admin.html', {'GET /api/admin/fila': listagem([lugarFila()])}, comoAdmin('master'));
+  await page.evaluate(() => renderFila());
+  await page.locator('.pf-card', {hasText:'Ana'}).getByText('há 12 min', {exact:false}).waitFor();
+  assert.equal(await page.getByText('Previsto', {exact:false}).count(), 0);
+});
+
 test('painel: no dia de fila a Fila vai pra frente da barra e abre primeiro', async t => {
   const {page} = await pagina(t, 'admin.html', {
     'GET /api/fila/hoje': {dia_de_fila: true},
@@ -863,9 +890,9 @@ test('fila: fila aberta não mostra o alerta', async t => {
   assert.equal(await page.getByRole('dialog').count(), 0);
 });
 
-// ---------------------------------------------------------------- química e espera sem número
+// ---------------------------------------------------------------- química
 
-test('fila: química não aparece e ninguém esperando fica sem estimativa', async t => {
+test('fila: química não aparece', async t => {
   const {page} = await pagina(t, 'fila.html', {
     'GET /api/fila/hoje': {...filaHoje, barbeiros:[
       {id:2, nome:'Rian', foto:null, aberta:true, motivo:null, esperando:0, espera_min:0}]},
