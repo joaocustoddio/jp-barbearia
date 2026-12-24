@@ -146,12 +146,15 @@ async function mostrarEscolha() {
   filaHoje = hoje;
 
   const qualquer = hoje.qualquer_um || {};
+  // O servidor diz "Ainda não chegou" pra todo mundo sem "Cheguei", mas pode ser
+  // almoço ou o barbeiro ter fechado a fila dele com gente ainda esperando.
+  const motivoFechada = (b) => (b.motivo === "Ainda não chegou" ? "Não está recebendo agora" : b.motivo || "Fila fechada");
   const cartoes = (hoje.barbeiros || []).map((b) => `
     <button type="button" class="cartao-barbeiro" data-id="${b.id}" ${b.aberta ? "" : "disabled"}
             aria-pressed="false">
       <span class="cartao-avatar">${b.foto ? `<img src="img/${esc(b.foto)}" alt="">` : esc(b.nome.charAt(0))}</span>
       <span class="cartao-info"><b>${esc(b.nome)}</b>
-        <span>${b.aberta ? `${b.esperando} esperando` : esc(b.motivo || "Fila fechada")}</span>
+        <span>${b.aberta ? `${b.esperando} esperando` : esc(motivoFechada(b))}</span>
       </span>
     </button>`).join("");
 
@@ -385,7 +388,7 @@ function mostrarSituacao(token, s) {
       <small>Sua posição</small>
       <span class="fila-numero">${s.posicao != null ? `${s.posicao}º` : "–"}</span>
       <p class="fila-detalhe">${s.espera_min == null && s.posicao != null
-        ? "Seu barbeiro está indisponível agora. Fale com a barbearia."
+        ? `${frente}. Seu lugar está guardado.`
         : frente}</p>
       <p class="fila-detalhe"><b>${esc(s.barbeiro)}</b> · ${esc(s.servico)}</p>
     </div>

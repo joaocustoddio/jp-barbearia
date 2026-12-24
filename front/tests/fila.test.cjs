@@ -335,6 +335,14 @@ test('fila: posição de quem já está na fila, sem estimativa de tempo', async
   assert.equal(await page.getByText('Já vem vindo').count(), 0);
 });
 
+test('fila: barbeiro fora da fila, quem espera vê que o lugar está guardado', async t => {
+  const {page} = await pagina(t, 'fila.html',
+    {'GET /api/fila/tok': situacao({posicao:3, a_frente:2, espera_min:null})}, comToken());
+  await page.getByText('2 na sua frente. Seu lugar está guardado.', {exact:true}).waitFor();
+  await page.getByText('3º').waitFor();
+  assert.equal(await page.getByText('indisponível', {exact:false}).count(), 0);
+});
+
 test('fila: Já vem vindo com 15 min', async t => {
   const {page} = await pagina(t, 'fila.html',
     {'GET /api/fila/tok': situacao({posicao:5, a_frente:4, espera_min:15})}, comToken());
@@ -797,7 +805,7 @@ test('fila: barbeiro que não chegou aparece apagado e diz até que horas entra'
     'GET /api/servicos': servicos,
   });
   const jp = page.locator('.cartao-barbeiro', {hasText:'JP'});
-  await jp.getByText('Ainda não chegou').waitFor();
+  await jp.getByText('Não está recebendo agora', {exact:true}).waitFor();
   assert.equal(await jp.isDisabled(), true);
   await page.getByText('Dá pra entrar na fila até as 19:00 (antes, se ela encher).').waitFor();
 });
